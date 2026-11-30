@@ -22,6 +22,14 @@ A coordinator picks the delivery executive when dispatching an order (in `HLBRSt
 - Orders dispatched **before** assignment existed have no `assignedTo`. They stay visible to every executive, marked "Not assigned to anyone yet", so they can still be delivered. Once the backlog clears this is a no-op.
 - To hand an order to someone else, the coordinator dispatches it again with a different executive.
 
+## Live delivery alerts
+
+When a coordinator dispatches an order to an executive, their open page sounds an alert, shows "1 new delivery" and
+re-reads the list. It uses the Coord app's live-updates WebSocket and Lambdas (`HLBRStoreCoord/realtime`); this app only
+signs a short-lived token (`/api/realtime/token`). Set `REALTIME_WS_URL` and `REALTIME_SECRET` to the same values as the
+Coord app of that environment; without them the app works as before. A phone suspends the page when it is locked or the
+browser is in the background, so nothing sounds then; the list catches up when the page is opened again.
+
 ## Delivery passcode flow
 
 1. The customer sees a passcode for their order on hlbrstore.com.
@@ -78,7 +86,7 @@ Every page and API route calls `getCurrentRider()` (`src/lib/auth/rider.ts`), wh
 ## Deploying to AWS Amplify
 
 Follow the playbook. App-specific bits:
-- Env vars: `SESSION_SECRET` (**freshly generated**, not shared with the other apps), `DYNAMODB_ORDERS_TABLE`, `DYNAMODB_DEL_EXECUTIVES_TABLE`, `DEV_MODE=false`, `NEXT_PUBLIC_DEV_MODE=false`. Never `AWS_REGION`.
+- Env vars: `SESSION_SECRET` (**freshly generated**, not shared with the other apps), `DYNAMODB_ORDERS_TABLE`, `DYNAMODB_DEL_EXECUTIVES_TABLE`, `DEV_MODE=false`, `NEXT_PUBLIC_DEV_MODE=false`, and for live alerts `REALTIME_WS_URL`, `REALTIME_SECRET`. Never `AWS_REGION`.
 - Its own **SSR compute role** (e.g. `HlbrDelSSRComputeRole`), least privilege:
   - `hlbr_store_orders`: `dynamodb:GetItem`, `dynamodb:UpdateItem`
   - `hlbr_store_orders/index/storeId-createdAt-index`: `dynamodb:Query`

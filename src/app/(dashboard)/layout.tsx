@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import Header from '@/components/Header';
+import LiveDeliveries from '@/components/LiveDeliveries';
 import { getCurrentRider } from '@/lib/auth/rider';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -9,6 +10,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
+      <LiveDeliveries />
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6">{children}</main>
     </div>
   );
