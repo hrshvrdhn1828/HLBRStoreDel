@@ -34,6 +34,10 @@ browser is in the background, so nothing sounds then; the list catches up when t
 
 Uses the Cashfree **Payment Gateway** API. Set `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (`sandbox` | `production`) and optionally `APP_BASE_URL` (see `.env.local.example`). The Cashfree order id is this order's `orderId`. Routes: `POST /api/orders/[id]/payment/qr` (payment session for the QR), `GET .../payment` (polled while it shows), `POST .../payment` (cash, or UPI by hand), `POST /api/payments/webhook` (signed by Cashfree). The QR is Cashfree's `upiQr` web component (`src/components/CashfreeUpiQr.tsx`), drawn on the rider's screen from a payment session: asking Cashfree's server for the QR image instead needs seamless (S2S) approval, which the live account doesn't have. The app's domain must be whitelisted in Cashfree (Developers > Whitelisting). Sandbox QRs are paid with Cashfree's UPI simulator app for Android, not a real UPI app. In `DEV_MODE` the QR is a placeholder with a "DEV: mark paid" button.
 
+## Calling the customer (Plivo)
+
+**Call customer** rings the rider's phone first and, when answered, the customer, through one virtual number; the customer's number is then not sent to the rider's browser. Needs `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_FROM_NUMBER`, `APP_BASE_URL`, and `mobileNumber` on the rider's row in the executives table. Only the assigned rider, only while dispatched, at most 10 calls per order and 30 s apart (`riderCallCount`, `riderCalledAt`), 5 minutes per call. Without those variables the number is shown as a normal phone link.
+
 ## Delivery passcode flow
 
 1. The customer sees a passcode for their order on hlbrstore.com.
