@@ -102,6 +102,8 @@ export interface Rider {
   storeId: string;
   passwordHash: string;
   name: string;
+  /** The rider's own phone: rung when they or the customer call through the virtual number. Never shown to customers. */
+  mobileNumber?: string;
   createdAt: string;
 }
 
