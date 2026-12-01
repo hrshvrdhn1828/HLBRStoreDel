@@ -7,7 +7,7 @@ import {
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { ddb, ORDERS_STORE_INDEX, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
-import { MAX_PASSCODE_ATTEMPTS } from '@/lib/constants';
+import { MAX_PASSCODE_ATTEMPTS, type DoorPaymentChannel } from '@/lib/constants';
 import { mockStore } from '@/lib/db/mock-store';
 import type { Order, OrderStatus, RiderOrder } from '@/types';
 
@@ -84,23 +84,41 @@ export async function consumePasscodeAttempt(orderId: string): Promise<boolean> 
   }
 }
 
-/** Moves a dispatched order to delivered. Returns false if it was no longer dispatched. */
-export async function markDelivered(orderId: string, riderId: string): Promise<boolean> {
-  if (DEV_MODE) return mockStore.markDelivered(orderId, riderId);
+/**
+ * Moves a dispatched order to delivered. With `collected`, the same write records the money taken at the door, so an
+ * order is never delivered without its payment (and the invoice Lambda sees both at once). Returns false if the order
+ * was no longer dispatched, or was paid meanwhile.
+ */
+export async function markDelivered(order: Order, riderId: string, collected?: DoorPaymentChannel): Promise<boolean> {
+  const now = new Date().toISOString();
+  const payments: Order['payments'] = collected
+    ? {
+        ...order.payments,
+        paymentStatus: 'paid',
+        // Orders placed before paymentType existed get it here.
+        paymentType: order.payments?.paymentType ?? 'postpaid',
+        paymentMethod: 'pod',
+        paymentChannel: collected,
+        paidAt: now,
+        paymentRecordedBy: riderId,
+      }
+    : undefined;
+  if (DEV_MODE) return mockStore.markDelivered(order.orderId, riderId, payments);
 
   try {
     await ddb.send(
       new UpdateCommand({
         TableName: TABLES.ORDERS,
-        Key: { orderId },
-        UpdateExpression: 'SET #status = :delivered, deliveredAt = :at, deliveredBy = :by',
-        ConditionExpression: '#status = :dispatched',
+        Key: { orderId: order.orderId },
+        UpdateExpression: `SET #status = :delivered, deliveredAt = :at, deliveredBy = :by${payments ? ', payments = :payments' : ''}`,
+        ConditionExpression: `#status = :dispatched${payments ? ' AND (attribute_not_exists(payments.paymentStatus) OR payments.paymentStatus <> :paid)' : ''}`,
         ExpressionAttributeNames: { '#status': 'status' },
         ExpressionAttributeValues: {
           ':delivered': 'delivered',
           ':dispatched': 'dispatched',
-          ':at': new Date().toISOString(),
+          ':at': now,
           ':by': riderId,
+          ...(payments ? { ':payments': payments, ':paid': 'paid' } : {}),
         },
       })
     );

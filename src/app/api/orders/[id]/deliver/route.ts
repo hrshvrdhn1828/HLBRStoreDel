@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
 import { getCurrentRider } from '@/lib/auth/rider';
 import { consumePasscodeAttempt, getOrder, markDelivered } from '@/lib/db/orders';
-import { MAX_PASSCODE_ATTEMPTS, PASSCODE_LENGTH } from '@/lib/constants';
+import { DOOR_PAYMENT_CHANNELS, MAX_PASSCODE_ATTEMPTS, PASSCODE_LENGTH } from '@/lib/constants';
 
 function passcodesMatch(submitted: string, expected: string): boolean {
   const a = Buffer.from(submitted);
@@ -22,8 +22,9 @@ export async function POST(
   const { id } = await params;
 
   let passcode: unknown;
+  let paymentChannel: unknown;
   try {
-    ({ passcode } = await request.json());
+    ({ passcode, paymentChannel } = await request.json());
   } catch {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
@@ -61,6 +62,14 @@ export async function POST(
       );
     }
 
+    // An unpaid order is paid at the door: the rider must say how, before the order can be marked delivered. Checked
+    // before spending a passcode attempt.
+    const channel = DOOR_PAYMENT_CHANNELS.find((c) => c.value === paymentChannel)?.value;
+    const unpaid = order.payments?.paymentStatus !== 'paid';
+    if (unpaid && !channel) {
+      return NextResponse.json({ error: 'Choose how the customer paid' }, { status: 400 });
+    }
+
     // Spend the attempt *before* comparing, atomically, so parallel guesses can't beat the limit.
     if (!(await consumePasscodeAttempt(id))) {
       return NextResponse.json(
@@ -74,7 +83,7 @@ export async function POST(
       return NextResponse.json({ error: 'Incorrect passcode', attemptsLeft }, { status: 401 });
     }
 
-    if (!(await markDelivered(id, rider.employeeId))) {
+    if (!(await markDelivered(order, rider.employeeId, unpaid ? channel : undefined))) {
       return NextResponse.json({ error: 'Order is no longer out for delivery' }, { status: 409 });
     }
     return NextResponse.json({ ok: true });

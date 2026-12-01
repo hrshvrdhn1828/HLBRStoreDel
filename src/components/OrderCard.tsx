@@ -4,6 +4,7 @@ import type { RiderOrder } from '@/types';
 
 export default function OrderCard({ order }: { order: RiderOrder }) {
   const delivered = order.status === 'delivered';
+  const paid = order.payments?.paymentStatus === 'paid';
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-stone-100 bg-white p-4">
@@ -30,7 +31,7 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
             {delivered ? ORDER_STATUS_LABELS.delivered : 'Out for delivery'}
           </span>
           <p className="mt-1 text-[10px] uppercase tracking-wide text-stone-400">
-            {delivered ? 'Collected' : 'Collect cash'}
+            {paid ? 'Paid' : delivered ? 'Collected' : 'To collect'}
           </p>
           <p className="font-semibold text-grass-700">₹{order.orderTotal}</p>
         </div>
@@ -64,7 +65,7 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
           </p>
         )
       ) : (
-        <PasscodeForm orderId={order.orderId} />
+        <PasscodeForm orderId={order.orderId} collect={!paid} />
       )}
     </div>
   );
