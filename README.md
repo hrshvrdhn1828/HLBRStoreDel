@@ -30,12 +30,16 @@ signs a short-lived token (`/api/realtime/token`). Set `REALTIME_WS_URL` and `RE
 Coord app of that environment; without them the app works as before. A phone suspends the page when it is locked or the
 browser is in the background, so nothing sounds then; the list catches up when the page is opened again.
 
+## Cashfree setup (UPI QR)
+
+Uses the Cashfree **Payment Gateway** API. Set `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (`sandbox` | `production`) and optionally `APP_BASE_URL` (see `.env.local.example`). The Cashfree order id is this order's `orderId`. Routes: `POST /api/orders/[id]/payment/qr` (make the QR), `GET .../payment` (polled while it shows), `POST .../payment` (cash, or UPI by hand), `POST /api/payments/webhook` (signed by Cashfree). The QR call needs Cashfree's seamless (S2S) approval on a production account. Sandbox QRs are paid with Cashfree's UPI simulator app for Android, not a real UPI app. In `DEV_MODE` the QR is a placeholder with a "DEV: mark paid" button.
+
 ## Delivery passcode flow
 
 1. The customer sees a passcode for their order on hlbrstore.com.
-2. The rider arrives, collects `orderTotal` (shown on the card) by UPI or cash, selects which on the card, and asks for the passcode. An order already paid shows "Paid" and asks only for the passcode.
+2. The rider arrives. For an unpaid order they tap **Collect Payment** and choose **UPI** (a QR for this order, marked paid when Cashfree confirms it) or **Cash** (the rider confirms receiving it). If the QR can't be made, they can record UPI paid to the store's own QR. Only a paid order shows the passcode box, and the server refuses a passcode for an unpaid one. A payment taken by hand carries `paymentRecordedBy` (the rider); one confirmed by Cashfree does not. The invoice is generated as soon as the order is paid.
 3. The rider types it into the card and taps **Confirm Delivery** → `POST /api/orders/[id]/deliver`.
-4. The server compares it (constant-time) with `deliveryPasscode` on the order. On a match the order becomes `delivered` and `deliveredAt` / `deliveredBy` are recorded, in the same write as the payment (`payments`: `paymentStatus: paid`, `paymentType`, `paymentMethod: pod`, `paymentChannel`, `paidAt`, `paymentRecordedBy` = the rider).
+4. The server compares it (constant-time) with `deliveryPasscode` on the order. On a match the order becomes `delivered` and `deliveredAt` / `deliveredBy` are recorded.
 
 Security properties:
 - The passcode **never leaves the server**: it's stripped from every order sent to the browser (`toRiderOrder` in `src/lib/db/orders.ts`).

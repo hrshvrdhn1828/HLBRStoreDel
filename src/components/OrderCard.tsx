@@ -1,4 +1,5 @@
 import PasscodeForm from '@/components/PasscodeForm';
+import CollectPayment from '@/components/CollectPayment';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
@@ -64,8 +65,10 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
             Delivered {new Date(order.deliveredAt).toLocaleString('en-IN')}
           </p>
         )
+      ) : paid ? (
+        <PasscodeForm orderId={order.orderId} />
       ) : (
-        <PasscodeForm orderId={order.orderId} collect={!paid} />
+        <CollectPayment orderId={order.orderId} amount={order.orderTotal} />
       )}
     </div>
   );

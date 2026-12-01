@@ -193,7 +193,14 @@ export const mockStore = {
     return true;
   },
 
-  markDelivered(orderId: string, riderId: string, payments?: Order['payments']): boolean {
+  recordPayment(orderId: string, payments: Order['payments']): boolean {
+    const order = orders.get(orderId);
+    if (!order || order.payments?.paymentStatus === 'paid') return false;
+    orders.set(orderId, { ...order, payments });
+    return true;
+  },
+
+  markDelivered(orderId: string, riderId: string): boolean {
     const order = orders.get(orderId);
     if (!order || order.status !== 'dispatched') return false;
     orders.set(orderId, {
@@ -201,7 +208,6 @@ export const mockStore = {
       status: 'delivered',
       deliveredAt: new Date().toISOString(),
       deliveredBy: riderId,
-      ...(payments ? { payments } : {}),
     });
     return true;
   },
