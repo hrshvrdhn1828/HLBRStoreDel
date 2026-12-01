@@ -193,7 +193,7 @@ export const mockStore = {
     return true;
   },
 
-  markDelivered(orderId: string, riderId: string): boolean {
+  markDelivered(orderId: string, riderId: string, payments?: Order['payments']): boolean {
     const order = orders.get(orderId);
     if (!order || order.status !== 'dispatched') return false;
     orders.set(orderId, {
@@ -201,6 +201,7 @@ export const mockStore = {
       status: 'delivered',
       deliveredAt: new Date().toISOString(),
       deliveredBy: riderId,
+      ...(payments ? { payments } : {}),
     });
     return true;
   },

@@ -7,3 +7,10 @@ export const PASSCODE_LENGTH = 4;
 // Every submitted passcode (right or wrong) counts. A 4-digit code is only 10,000 guesses,
 // so after this many attempts the order is locked and a coordinator has to step in.
 export const MAX_PASSCODE_ATTEMPTS = 5;
+
+/** How a rider can take payment at the door. */
+export const DOOR_PAYMENT_CHANNELS = [
+  { value: 'upi', label: 'UPI' },
+  { value: 'cash', label: 'Cash' },
+] as const;
+export type DoorPaymentChannel = (typeof DOOR_PAYMENT_CHANNELS)[number]['value'];

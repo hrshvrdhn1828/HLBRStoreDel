@@ -33,9 +33,9 @@ browser is in the background, so nothing sounds then; the list catches up when t
 ## Delivery passcode flow
 
 1. The customer sees a passcode for their order on hlbrstore.com.
-2. The rider arrives, collects the cash (`orderTotal` is shown on the card), and asks for the passcode.
+2. The rider arrives, collects `orderTotal` (shown on the card) by UPI or cash, selects which on the card, and asks for the passcode. An order already paid shows "Paid" and asks only for the passcode.
 3. The rider types it into the card and taps **Confirm Delivery** → `POST /api/orders/[id]/deliver`.
-4. The server compares it (constant-time) with `deliveryPasscode` on the order. On a match the order becomes `delivered` and `deliveredAt` / `deliveredBy` are recorded.
+4. The server compares it (constant-time) with `deliveryPasscode` on the order. On a match the order becomes `delivered` and `deliveredAt` / `deliveredBy` are recorded, in the same write as the payment (`payments`: `paymentStatus: paid`, `paymentType`, `paymentMethod: pod`, `paymentChannel`, `paidAt`, `paymentRecordedBy` = the rider).
 
 Security properties:
 - The passcode **never leaves the server**: it's stripped from every order sent to the browser (`toRiderOrder` in `src/lib/db/orders.ts`).
@@ -80,7 +80,7 @@ Every page and API route calls `getCurrentRider()` (`src/lib/auth/rider.ts`), wh
 
 ## Data model
 
-- `hlbr_store_orders` — shared with the storefront, PK `orderId`. This app reads (paginated `Query` on the `storeId-createdAt-index` GSI, filtered by status) and writes only `status` (dispatched → delivered), `deliveredAt`, `deliveredBy`, and `passcodeAttempts`. It reads `assignedTo`, which `HLBRStoreCoord` writes.
+- `hlbr_store_orders` — shared with the storefront, PK `orderId`. This app reads (paginated `Query` on the `storeId-createdAt-index` GSI, filtered by status) and writes only `status` (dispatched → delivered), `deliveredAt`, `deliveredBy`, `passcodeAttempts` and `payments`. It reads `assignedTo`, which `HLBRStoreCoord` writes.
 - `hlbr_store_del_executives` — PK `employeeId`, owned by this app. Create it manually (on-demand capacity, deletion protection on).
 
 ## Deploying to AWS Amplify
@@ -96,7 +96,7 @@ Follow the playbook. App-specific bits:
 ## Walk-in online payments (from SperdyWalkin): new order fields and statuses
 SperdyWalkin now takes payment through Cashfree before an order becomes `placed`. It writes the same `hlbr_store_orders` table, so this app sees the following.
 
-**Optional `payments` object on `Order`** (`{ paymentStatus, paymentMethod, paidAt, paymentRecordedBy }`; it replaces the old flat fields of the same names) (written by SperdyWalkin and HLBRStoreCoord; absent on delivery orders, older orders and DEV_MODE orders):
+**Optional `payments` object on `Order`** (`{ paymentStatus, paymentType, paymentMethod, paymentChannel, paidAt, paymentRecordedBy }`; see the storefront README for the values; it replaces the old flat fields of the same names) (written by SperdyWalkin and HLBRStoreCoord; absent on delivery orders, older orders and DEV_MODE orders):
 - `payments.paymentStatus`: `'pending' | 'paid'` (`'failed'` exists in the type but is no longer used). New walk-in orders start `'pending'`.
 - `payments.paymentMethod`: `'counter'` (customer chose to pay at the counter, still unpaid) | `'online'` (online payment started, not settled) | once paid: `'cash'`, `'online_upi'`, `'online_card'`, `'online_netbanking'`, `'online_wallet'`, `'online_paylater'`.
 - `payments.paidAt`: ISO timestamp, set when paid.
