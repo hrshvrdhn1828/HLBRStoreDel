@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME } from '@/lib/constants';
 
 const PUBLIC_PATHS = ['/login'];
-const PUBLIC_API_PREFIXES = ['/api/auth/'];
+// The Cashfree webhook has no session: it is trusted by its signature.
+const PUBLIC_API_PREFIXES = ['/api/auth/', '/api/payments/webhook'];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

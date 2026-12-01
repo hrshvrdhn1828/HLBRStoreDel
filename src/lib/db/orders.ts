@@ -9,7 +9,7 @@ import { ddb, ORDERS_STORE_INDEX, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { MAX_PASSCODE_ATTEMPTS } from '@/lib/constants';
 import { mockStore } from '@/lib/db/mock-store';
-import type { Order, OrderStatus, RiderOrder } from '@/types';
+import type { Order, OrderStatus, PaymentChannel, RiderOrder } from '@/types';
 
 /** Drops the secret fields so they can never reach a rider's browser. */
 export function toRiderOrder(order: Order): RiderOrder {
@@ -75,6 +75,40 @@ export async function consumePasscodeAttempt(orderId: string): Promise<boolean> 
         ConditionExpression:
           'attribute_exists(orderId) AND (attribute_not_exists(passcodeAttempts) OR passcodeAttempts < :max)',
         ExpressionAttributeValues: { ':one': 1, ':max': MAX_PASSCODE_ATTEMPTS },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/**
+ * Marks an order paid at the door, once (false if it already is). `recordedBy` is the rider when they took the money
+ * by hand; a payment confirmed by Cashfree has none. The invoice Lambda acts as soon as this is written.
+ */
+export async function recordPayment(order: Order, channel: PaymentChannel, recordedBy?: string): Promise<boolean> {
+  const payments: Order['payments'] = {
+    ...order.payments,
+    paymentStatus: 'paid',
+    // Orders placed before paymentType existed get it here.
+    paymentType: order.payments?.paymentType ?? 'postpaid',
+    paymentMethod: 'pod',
+    paymentChannel: channel,
+    paidAt: new Date().toISOString(),
+    ...(recordedBy ? { paymentRecordedBy: recordedBy } : {}),
+  };
+  if (DEV_MODE) return mockStore.recordPayment(order.orderId, payments);
+
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId: order.orderId },
+        UpdateExpression: 'SET payments = :payments',
+        ConditionExpression: 'attribute_exists(orderId) AND (attribute_not_exists(payments.paymentStatus) OR payments.paymentStatus <> :paid)',
+        ExpressionAttributeValues: { ':payments': payments, ':paid': 'paid' },
       })
     );
     return true;

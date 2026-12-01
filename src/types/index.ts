@@ -5,7 +5,18 @@ export interface OrderItem {
   qty: number;
 }
 
+/** Pay before the goods change hands (all walk-ins, online prepayment) or after (pickup at the counter, delivery). */
+export type PaymentType = 'prepaid' | 'postpaid';
+
+/** How the money was actually handed over. */
+export type PaymentChannel = 'upi' | 'cash' | 'card' | 'wallet';
+
+/**
+ * Where the money is collected: "pod" (pay on delivery, the rider), "counter" (the coordinator) or "online" (gateway).
+ * The other values are only on orders paid before paymentType / paymentChannel existed: they are read, never written.
+ */
 export type PaymentMethod =
+  | 'pod'
   | 'counter'
   | 'online'
   | 'cash'
@@ -51,11 +62,11 @@ export interface Order {
    */
   payments?: {
     paymentStatus?: 'pending' | 'paid' | 'failed';
-    /**
-     * "counter": the customer will pay at the counter (unpaid). "online": paying online, not settled yet. Once paid:
-     * "cash" or "online_upi" / "online_card" / ...
-     */
+    /** See PaymentType, PaymentMethod and PaymentChannel. */
+    paymentType?: PaymentType;
     paymentMethod?: PaymentMethod;
+    /** Set once paid. */
+    paymentChannel?: PaymentChannel;
     paidAt?: string;
     /** employeeId of the coordinator who recorded a counter payment as paid. */
     paymentRecordedBy?: string;

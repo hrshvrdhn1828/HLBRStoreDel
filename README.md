@@ -30,10 +30,14 @@ signs a short-lived token (`/api/realtime/token`). Set `REALTIME_WS_URL` and `RE
 Coord app of that environment; without them the app works as before. A phone suspends the page when it is locked or the
 browser is in the background, so nothing sounds then; the list catches up when the page is opened again.
 
+## Cashfree setup (UPI QR)
+
+Uses the Cashfree **Payment Gateway** API. Set `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (`sandbox` | `production`) and optionally `APP_BASE_URL` (see `.env.local.example`). The Cashfree order id is this order's `orderId`. Routes: `POST /api/orders/[id]/payment/qr` (payment session for the QR), `GET .../payment` (polled while it shows), `POST .../payment` (cash, or UPI by hand), `POST /api/payments/webhook` (signed by Cashfree). The QR is Cashfree's `upiQr` web component (`src/components/CashfreeUpiQr.tsx`), drawn on the rider's screen from a payment session: asking Cashfree's server for the QR image instead needs seamless (S2S) approval, which the live account doesn't have. The app's domain must be whitelisted in Cashfree (Developers > Whitelisting). Sandbox QRs are paid with Cashfree's UPI simulator app for Android, not a real UPI app. In `DEV_MODE` the QR is a placeholder with a "DEV: mark paid" button.
+
 ## Delivery passcode flow
 
 1. The customer sees a passcode for their order on hlbrstore.com.
-2. The rider arrives, collects the cash (`orderTotal` is shown on the card), and asks for the passcode.
+2. The rider arrives. For an unpaid order they tap **Collect Payment** and choose **UPI** (a QR for this order, marked paid when Cashfree confirms it) or **Cash** (the rider confirms receiving it). If the QR can't be made, they can record UPI paid to the store's own QR. Only a paid order shows the passcode box, and the server refuses a passcode for an unpaid one. A payment taken by hand carries `paymentRecordedBy` (the rider); one confirmed by Cashfree does not. The invoice is generated as soon as the order is paid.
 3. The rider types it into the card and taps **Confirm Delivery** → `POST /api/orders/[id]/deliver`.
 4. The server compares it (constant-time) with `deliveryPasscode` on the order. On a match the order becomes `delivered` and `deliveredAt` / `deliveredBy` are recorded.
 
@@ -80,7 +84,7 @@ Every page and API route calls `getCurrentRider()` (`src/lib/auth/rider.ts`), wh
 
 ## Data model
 
-- `hlbr_store_orders` — shared with the storefront, PK `orderId`. This app reads (paginated `Query` on the `storeId-createdAt-index` GSI, filtered by status) and writes only `status` (dispatched → delivered), `deliveredAt`, `deliveredBy`, and `passcodeAttempts`. It reads `assignedTo`, which `HLBRStoreCoord` writes.
+- `hlbr_store_orders` — shared with the storefront, PK `orderId`. This app reads (paginated `Query` on the `storeId-createdAt-index` GSI, filtered by status) and writes only `status` (dispatched → delivered), `deliveredAt`, `deliveredBy`, `passcodeAttempts` and `payments`. It reads `assignedTo`, which `HLBRStoreCoord` writes.
 - `hlbr_store_del_executives` — PK `employeeId`, owned by this app. Create it manually (on-demand capacity, deletion protection on).
 
 ## Deploying to AWS Amplify
@@ -96,7 +100,7 @@ Follow the playbook. App-specific bits:
 ## Walk-in online payments (from SperdyWalkin): new order fields and statuses
 SperdyWalkin now takes payment through Cashfree before an order becomes `placed`. It writes the same `hlbr_store_orders` table, so this app sees the following.
 
-**Optional `payments` object on `Order`** (`{ paymentStatus, paymentMethod, paidAt, paymentRecordedBy }`; it replaces the old flat fields of the same names) (written by SperdyWalkin and HLBRStoreCoord; absent on delivery orders, older orders and DEV_MODE orders):
+**Optional `payments` object on `Order`** (`{ paymentStatus, paymentType, paymentMethod, paymentChannel, paidAt, paymentRecordedBy }`; see the storefront README for the values; it replaces the old flat fields of the same names) (written by SperdyWalkin and HLBRStoreCoord; absent on delivery orders, older orders and DEV_MODE orders):
 - `payments.paymentStatus`: `'pending' | 'paid'` (`'failed'` exists in the type but is no longer used). New walk-in orders start `'pending'`.
 - `payments.paymentMethod`: `'counter'` (customer chose to pay at the counter, still unpaid) | `'online'` (online payment started, not settled) | once paid: `'cash'`, `'online_upi'`, `'online_card'`, `'online_netbanking'`, `'online_wallet'`, `'online_paylater'`.
 - `payments.paidAt`: ISO timestamp, set when paid.

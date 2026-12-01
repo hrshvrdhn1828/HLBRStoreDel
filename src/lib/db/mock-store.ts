@@ -193,6 +193,13 @@ export const mockStore = {
     return true;
   },
 
+  recordPayment(orderId: string, payments: Order['payments']): boolean {
+    const order = orders.get(orderId);
+    if (!order || order.payments?.paymentStatus === 'paid') return false;
+    orders.set(orderId, { ...order, payments });
+    return true;
+  },
+
   markDelivered(orderId: string, riderId: string): boolean {
     const order = orders.get(orderId);
     if (!order || order.status !== 'dispatched') return false;

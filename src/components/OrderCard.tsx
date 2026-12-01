@@ -1,9 +1,12 @@
 import PasscodeForm from '@/components/PasscodeForm';
+import CollectPayment from '@/components/CollectPayment';
+import PaymentInfo from '@/components/PaymentInfo';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
 export default function OrderCard({ order }: { order: RiderOrder }) {
   const delivered = order.status === 'delivered';
+  const paid = order.payments?.paymentStatus === 'paid';
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-stone-100 bg-white p-4">
@@ -29,12 +32,10 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
           >
             {delivered ? ORDER_STATUS_LABELS.delivered : 'Out for delivery'}
           </span>
-          <p className="mt-1 text-[10px] uppercase tracking-wide text-stone-400">
-            {delivered ? 'Collected' : 'Collect cash'}
-          </p>
-          <p className="font-semibold text-grass-700">₹{order.orderTotal}</p>
         </div>
       </div>
+
+      <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
       <div className="rounded-lg bg-stone-50 p-3">
         {order.items.map((item) => (
@@ -46,7 +47,7 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
           </div>
         ))}
         <div className="mt-1 flex justify-between border-t border-stone-200 pt-1 text-xs text-stone-500">
-          <span>Delivery fee</span>
+          <span>Platform fee (incl. all taxes)</span>
           <span>{order.deliveryFee === 0 ? 'Free' : `₹${order.deliveryFee}`}</span>
         </div>
       </div>
@@ -63,8 +64,10 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
             Delivered {new Date(order.deliveredAt).toLocaleString('en-IN')}
           </p>
         )
-      ) : (
+      ) : paid ? (
         <PasscodeForm orderId={order.orderId} />
+      ) : (
+        <CollectPayment orderId={order.orderId} amount={order.orderTotal} />
       )}
     </div>
   );

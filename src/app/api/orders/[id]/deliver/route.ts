@@ -61,6 +61,11 @@ export async function POST(
       );
     }
 
+    // Payment first, then the passcode. Checked before spending a passcode attempt.
+    if (order.payments?.paymentStatus !== 'paid') {
+      return NextResponse.json({ error: 'Collect the payment first' }, { status: 409 });
+    }
+
     // Spend the attempt *before* comparing, atomically, so parallel guesses can't beat the limit.
     if (!(await consumePasscodeAttempt(id))) {
       return NextResponse.json(
