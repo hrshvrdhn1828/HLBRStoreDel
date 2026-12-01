@@ -38,6 +38,10 @@ function getConfig() {
   return { appId, secret, mode: mode as keyof typeof BASE_URLS };
 }
 
+export function getCashfreeMode() {
+  return getConfig().mode;
+}
+
 export function isCashfreeConfigured(): boolean {
   try {
     getConfig();
@@ -109,22 +113,6 @@ export async function getCashfreeOrder(orderId: string): Promise<CashfreeOrder |
     if (err instanceof PaymentGatewayError && err.httpStatus === 404) return null;
     throw err;
   }
-}
-
-/**
- * A UPI QR ("data:image/png;base64,…") for the exact amount of a Cashfree order (Order Pay API, channel "qrcode").
- * Production needs Cashfree to approve seamless payments on the account (else `s2s_enabled_not_approved`).
- */
-export async function createUpiQr(paymentSessionId: string): Promise<string> {
-  const res = await cashfreeFetch<{ data?: { payload?: { qrcode?: string } } }>('/orders/sessions', {
-    method: 'POST',
-    body: { payment_session_id: paymentSessionId, payment_method: { upi: { channel: 'qrcode' } } },
-  });
-  const qrcode = res.data?.payload?.qrcode;
-  if (typeof qrcode !== 'string' || !qrcode.startsWith('data:image/')) {
-    throw new PaymentGatewayError('Cashfree returned no QR code');
-  }
-  return qrcode;
 }
 
 export function isOrderAlreadyExists(err: unknown): boolean {

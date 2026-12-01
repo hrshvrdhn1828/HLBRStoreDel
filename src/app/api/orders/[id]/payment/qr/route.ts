@@ -1,17 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createCashfreeOrder, createUpiQr, getCashfreeOrder, isOrderAlreadyExists, PaymentGatewayError, PaymentsNotConfiguredError } from '@/lib/cashfree';
+import { createCashfreeOrder, getCashfreeMode, getCashfreeOrder, isOrderAlreadyExists, PaymentGatewayError, PaymentsNotConfiguredError } from '@/lib/cashfree';
 import { riderDelivery, syncOrderPayment } from '@/lib/payments';
 import { DEV_MODE } from '@/lib/dev-mode';
 
 /** Long enough for any delivery run: an expired Cashfree order can't be reused for the same order id. */
 const PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-/** Dev mode has no gateway: a stand-in picture. */
-const DEV_QR =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#f5f5f4"/><text x="100" y="105" font-family="sans-serif" font-size="18" text-anchor="middle" fill="#78716c">DEV QR</text></svg>'
-  );
 
 /** Public base URL for Cashfree's webhook: APP_BASE_URL if set, else from the proxy's forwarded headers. */
 function baseUrl(request: NextRequest): string {
@@ -22,7 +15,10 @@ function baseUrl(request: NextRequest): string {
   return `${proto}://${host}`;
 }
 
-/** A UPI QR for this order's exact amount, for the customer to scan at the door. */
+/**
+ * The payment session for this order's exact amount: the rider's screen draws Cashfree's UPI QR from it
+ * (CashfreeUpiQr), for the customer to scan at the door.
+ */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
@@ -30,7 +26,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if ('error' in found) return NextResponse.json({ error: found.error }, { status: found.status });
     const { order } = found;
     if (order.payments?.paymentStatus === 'paid') return NextResponse.json({ paid: true });
-    if (DEV_MODE) return NextResponse.json({ image: DEV_QR, dev: true });
+    if (DEV_MODE) return NextResponse.json({ dev: true }); // no gateway: the screen shows a "mark paid" button
+
+    const mode = getCashfreeMode(); // fails first if payments aren't configured
 
     const base = baseUrl(request);
     let sessionId: string | undefined;
@@ -60,9 +58,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }
     }
     if (!sessionId) return NextResponse.json({ error: 'A QR can no longer be made for this order' }, { status: 409 });
-    return NextResponse.json({ image: await createUpiQr(sessionId) });
+    return NextResponse.json({ sessionId, mode });
   } catch (err) {
-    console.error('Making the UPI QR failed', err);
+    console.error('Starting the UPI QR payment failed', err);
     // Outside production, say why, so setup problems are visible on the phone.
     const reason =
       process.env.CASHFREE_ENV?.trim() !== 'production'

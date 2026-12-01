@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import CashfreeUpiQr from '@/components/CashfreeUpiQr';
 
 const POLL_MS = 3000;
 
@@ -17,7 +18,7 @@ type Step = 'start' | 'choose' | 'upi' | 'cash';
 export default function CollectPayment({ orderId, amount }: { orderId: string; amount: number }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>('start');
-  const [qr, setQr] = useState<{ image: string; dev?: boolean } | null>(null);
+  const [qr, setQr] = useState<{ sessionId?: string; mode?: 'sandbox' | 'production'; dev?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,16 +61,18 @@ export default function CollectPayment({ orderId, amount }: { orderId: string; a
       router.refresh();
     });
 
+  const checkPaid = useCallback(() => {
+    call('payment')
+      .then((data) => data.paid && router.refresh())
+      .catch(() => {}); // a weak signal: the next check tries again
+  }, [call, router]);
+
   // While the QR is up, keep asking whether it has been paid.
   useEffect(() => {
     if (step !== 'upi' || !qr) return;
-    const timer = setInterval(() => {
-      call('payment')
-        .then((data) => data.paid && router.refresh())
-        .catch(() => {}); // a weak signal: try again on the next tick
-    }, POLL_MS);
+    const timer = setInterval(checkPaid, POLL_MS);
     return () => clearInterval(timer);
-  }, [step, qr, call, router]);
+  }, [step, qr, checkPaid]);
 
   function back() {
     setStep('choose');
@@ -116,17 +119,28 @@ export default function CollectPayment({ orderId, amount }: { orderId: string; a
           {qr ? (
             <>
               <p className="text-sm font-semibold text-stone-800">Ask the customer to scan and pay ₹{amount}</p>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL */}
-              <img src={qr.image} alt={`UPI QR code for ₹${amount}`} className="h-64 w-64 max-w-full" />
-              <p className="text-xs text-stone-500">Waiting for the payment… this closes by itself once it is received.</p>
-              {qr.dev && (
+              {qr.dev ? (
                 <button type="button" onClick={() => record('upi')} disabled={busy} className={secondary}>
                   DEV: mark paid
                 </button>
+              ) : (
+                <CashfreeUpiQr
+                  sessionId={qr.sessionId!}
+                  mode={qr.mode!}
+                  onFinished={checkPaid}
+                  onError={(message) => {
+                    setQr(null);
+                    setError(message);
+                  }}
+                />
               )}
+              <p className="text-center text-xs text-stone-500">
+                Waiting for the payment… this closes by itself once it is received. The customer can also tap Pay Now on
+                their order page.
+              </p>
             </>
           ) : busy ? (
-            <p className="py-8 text-sm text-stone-500">Making the QR…</p>
+            <p className="py-8 text-sm text-stone-500">Starting the payment…</p>
           ) : (
             <>
               <button type="button" onClick={showQr} className={`${primary} w-full`}>
