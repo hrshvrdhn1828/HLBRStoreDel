@@ -9,13 +9,15 @@ import { ddb, ORDERS_STORE_INDEX, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { MAX_PASSCODE_ATTEMPTS } from '@/lib/constants';
 import { mockStore } from '@/lib/db/mock-store';
+import { isCallingConfigured } from '@/lib/plivo';
 import type { Order, OrderStatus, PaymentChannel, RiderOrder } from '@/types';
 
 /** Drops the secret fields so they can never reach a rider's browser. */
 export function toRiderOrder(order: Order): RiderOrder {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { deliveryPasscode, passcodeAttempts, ...rest } = order;
-  return rest;
+  // With calling through the virtual number set up, the customer's number stays on the server.
+  return isCallingConfigured() ? { ...rest, mobileNumber: '' } : rest;
 }
 
 /**
@@ -135,6 +137,35 @@ export async function markDelivered(orderId: string, riderId: string): Promise<b
           ':dispatched': 'dispatched',
           ':at': new Date().toISOString(),
           ':by': riderId,
+        },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+const CALL_GAP_MS = 30_000;
+const MAX_CALLS_PER_ORDER = 10;
+
+/** Takes one of this order's allowed calls for this side; false when it is too soon or they are used up. */
+export async function claimCall(orderId: string): Promise<boolean> {
+  if (DEV_MODE) return true;
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId },
+        UpdateExpression: 'SET riderCalledAt = :now ADD riderCallCount :one',
+        ConditionExpression:
+          'attribute_exists(orderId) AND (attribute_not_exists(riderCalledAt) OR riderCalledAt < :cutoff) AND (attribute_not_exists(riderCallCount) OR riderCallCount < :max)',
+        ExpressionAttributeValues: {
+          ':now': new Date().toISOString(),
+          ':cutoff': new Date(Date.now() - CALL_GAP_MS).toISOString(),
+          ':one': 1,
+          ':max': MAX_CALLS_PER_ORDER,
         },
       })
     );

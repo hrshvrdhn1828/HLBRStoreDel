@@ -1,6 +1,7 @@
 import PasscodeForm from '@/components/PasscodeForm';
 import CollectPayment from '@/components/CollectPayment';
 import PaymentInfo from '@/components/PaymentInfo';
+import CallButton from '@/components/CallButton';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
@@ -17,9 +18,11 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
             {order.customerName} · Floor {order.floor}
           </p>
           <p className="text-xs text-stone-400">{order.unitNo}</p>
-          <a href={`tel:${order.mobileNumber}`} className="text-xs text-grass-600 underline">
-            {order.mobileNumber}
-          </a>
+          {order.mobileNumber && (
+            <a href={`tel:${order.mobileNumber}`} className="text-xs text-grass-600 underline">
+              {order.mobileNumber}
+            </a>
+          )}
           <p className="mt-1 text-xs text-stone-400">
             {new Date(order.createdAt).toLocaleString('en-IN')}
           </p>
@@ -36,6 +39,9 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
       </div>
 
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
+
+      {/* Hidden number (or dev mode): call through the virtual number instead. */}
+      {!delivered && !order.mobileNumber && <CallButton orderId={order.orderId} label="Call customer" />}
 
       <div className="rounded-lg bg-stone-50 p-3">
         {order.items.map((item) => (
