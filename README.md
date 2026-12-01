@@ -32,7 +32,7 @@ browser is in the background, so nothing sounds then; the list catches up when t
 
 ## Cashfree setup (UPI QR)
 
-Uses the Cashfree **Payment Gateway** API. Set `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (`sandbox` | `production`) and optionally `APP_BASE_URL` (see `.env.local.example`). The Cashfree order id is this order's `orderId`. Routes: `POST /api/orders/[id]/payment/qr` (make the QR), `GET .../payment` (polled while it shows), `POST .../payment` (cash, or UPI by hand), `POST /api/payments/webhook` (signed by Cashfree). The QR call needs Cashfree's seamless (S2S) approval on a production account. Sandbox QRs are paid with Cashfree's UPI simulator app for Android, not a real UPI app. In `DEV_MODE` the QR is a placeholder with a "DEV: mark paid" button.
+Uses the Cashfree **Payment Gateway** API. Set `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (`sandbox` | `production`) and optionally `APP_BASE_URL` (see `.env.local.example`). The Cashfree order id is this order's `orderId`. Routes: `POST /api/orders/[id]/payment/qr` (payment session for the QR), `GET .../payment` (polled while it shows), `POST .../payment` (cash, or UPI by hand), `POST /api/payments/webhook` (signed by Cashfree). The QR is Cashfree's `upiQr` web component (`src/components/CashfreeUpiQr.tsx`), drawn on the rider's screen from a payment session: asking Cashfree's server for the QR image instead needs seamless (S2S) approval, which the live account doesn't have. The app's domain must be whitelisted in Cashfree (Developers > Whitelisting). Sandbox QRs are paid with Cashfree's UPI simulator app for Android, not a real UPI app. In `DEV_MODE` the QR is a placeholder with a "DEV: mark paid" button.
 
 ## Delivery passcode flow
 
