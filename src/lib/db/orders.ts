@@ -9,15 +9,14 @@ import { ddb, ORDERS_STORE_INDEX, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { MAX_PASSCODE_ATTEMPTS } from '@/lib/constants';
 import { mockStore } from '@/lib/db/mock-store';
-import { isCallingConfigured } from '@/lib/plivo';
 import type { Order, OrderStatus, PaymentChannel, RiderOrder } from '@/types';
 
 /** Drops the secret fields so they can never reach a rider's browser. */
 export function toRiderOrder(order: Order): RiderOrder {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { deliveryPasscode, passcodeAttempts, ...rest } = order;
-  // With calling through the virtual number set up, the customer's number stays on the server.
-  return isCallingConfigured() ? { ...rest, mobileNumber: '' } : rest;
+  // The customer's number never leaves the server: the rider reaches them through Call customer.
+  return { ...rest, mobileNumber: '' };
 }
 
 /**
