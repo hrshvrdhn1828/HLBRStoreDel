@@ -18,11 +18,6 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
             {order.customerName} · Floor {order.floor}
           </p>
           <p className="text-xs text-stone-400">{order.unitNo}</p>
-          {order.mobileNumber && (
-            <a href={`tel:${order.mobileNumber}`} className="text-xs text-grass-600 underline">
-              {order.mobileNumber}
-            </a>
-          )}
           <p className="mt-1 text-xs text-stone-400">
             {new Date(order.createdAt).toLocaleString('en-IN')}
           </p>
@@ -40,8 +35,8 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
 
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
-      {/* Hidden number (or dev mode): call through the virtual number instead. */}
-      {!delivered && !order.mobileNumber && <CallButton orderId={order.orderId} label="Call customer" />}
+      {/* The number is never shown: the rider calls through the virtual number. */}
+      {!delivered && <CallButton orderId={order.orderId} label="Call customer" />}
 
       <div className="rounded-lg bg-stone-50 p-3">
         {order.items.map((item) => (
