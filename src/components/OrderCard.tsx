@@ -71,6 +71,7 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
         passes={order.passes}
         show={(p) => p.from === me || p.to === me}
         dispatchedAt={order.dispatchedAt}
+        arrivedAt={order.arrivedAt}
         nameOf={(id) => (id === me ? 'You' : (colleagues.find((c) => c.employeeId === id)?.name ?? id))}
       />
       {complaint && (
