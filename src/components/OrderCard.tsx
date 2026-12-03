@@ -3,19 +3,24 @@ import CollectPayment from '@/components/CollectPayment';
 import PaymentInfo from '@/components/PaymentInfo';
 import CallButton from '@/components/CallButton';
 import ArrivalPhoto from '@/components/ArrivalPhoto';
+import { IncomingPass, PassOrder } from '@/components/PassControls';
+import type { Colleague } from '@/lib/db/team';
 import { formatDuration } from '@/lib/duration';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
-export default function OrderCard({ order, photos }: { order: RiderOrder; photos: boolean }) {
+export default function OrderCard({ order, photos, me, colleagues }: { order: RiderOrder; photos: boolean; me: string; colleagues: Colleague[] }) {
   const delivered = order.status === 'delivered';
   const running = order.status === 'dispatched';
   // Assigned but not dispatched yet: shown so it is expected, with nothing to do on it.
   const assigned = !delivered && !running;
+  // Someone else's order that they are asking this executive to take: nothing to do on it but answer.
+  const incoming = running && order.passRequest?.to === me && order.assignedTo !== me ? order.passRequest : undefined;
+  const mine = running && order.assignedTo === me;
   const pass = running ? order.passes?.at(-1) : undefined;
   const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
   // The arrival photo comes first: payment and passcode follow it.
-  const needsPhoto = running && photos && !order.arrivedAt;
+  const needsPhoto = running && !incoming && photos && !order.arrivedAt;
   const complaint = order.photoComplaint;
   const paid = order.payments?.paymentStatus === 'paid';
 
@@ -68,10 +73,14 @@ export default function OrderCard({ order, photos }: { order: RiderOrder; photos
 
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
+      {incoming && <IncomingPass orderId={order.orderId} fromName={incoming.fromName} />}
+
       {needsPhoto && <ArrivalPhoto orderId={order.orderId} />}
 
       {/* The number is never shown: the rider calls through the virtual number. */}
-      {running && <CallButton orderId={order.orderId} label="Call customer" />}
+      {running && !incoming && <CallButton orderId={order.orderId} label="Call customer" />}
+
+      {mine && !order.arrivedAt && <PassOrder order={order} colleagues={colleagues} />}
 
       <div className="rounded-lg bg-stone-50 p-3">
         {order.items.map((item) => (
@@ -102,7 +111,7 @@ export default function OrderCard({ order, photos }: { order: RiderOrder; photos
         )
       ) : assigned ? (
         <p className="border-t border-stone-100 pt-3 text-xs font-semibold text-blue-700">Waiting for dispatch.</p>
-      ) : needsPhoto ? null : paid ? (
+      ) : needsPhoto || incoming ? null : paid ? (
         <PasscodeForm orderId={order.orderId} />
       ) : (
         <CollectPayment orderId={order.orderId} amount={order.orderTotal} />

@@ -222,7 +222,28 @@ export const mockStore = {
   markArrived(orderId: string, riderId: string, photoKey: string, at: string, seconds?: number): boolean {
     const order = orders.get(orderId);
     if (!order || order.status !== 'dispatched' || order.arrivedAt) return false;
-    orders.set(orderId, { ...order, arrivedAt: at, arrivedBy: riderId, arrivalPhotoKey: photoKey, deliverySeconds: seconds });
+    orders.set(orderId, { ...order, arrivedAt: at, arrivedBy: riderId, arrivalPhotoKey: photoKey, deliverySeconds: seconds, passRequest: undefined });
+    return true;
+  },
+
+  requestPass(orderId: string, asked: NonNullable<Order['passRequest']>): boolean {
+    const order = orders.get(orderId);
+    if (!order || order.status !== 'dispatched' || order.assignedTo !== asked.from || order.arrivedAt || order.passRequest) return false;
+    orders.set(orderId, { ...order, passRequest: asked });
+    return true;
+  },
+
+  clearPassRequest(orderId: string): boolean {
+    const order = orders.get(orderId);
+    if (!order?.passRequest) return false;
+    orders.set(orderId, { ...order, passRequest: undefined });
+    return true;
+  },
+
+  acceptPass(orderId: string, pass: NonNullable<Order['passes']>[number]): boolean {
+    const order = orders.get(orderId);
+    if (!order?.passRequest || order.status !== 'dispatched' || order.assignedTo !== pass.from || order.arrivedAt) return false;
+    orders.set(orderId, { ...order, assignedTo: pass.to, passes: [...(order.passes ?? []), pass], passRequest: undefined });
     return true;
   },
 
@@ -232,6 +253,7 @@ export const mockStore = {
     orders.set(orderId, {
       ...order,
       status: 'delivered',
+      passRequest: undefined,
       deliveredAt: new Date().toISOString(),
       deliveredBy: riderId,
     });

@@ -1,10 +1,12 @@
 import {
   GetCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
   type QueryCommandInput,
 } from '@aws-sdk/lib-dynamodb';
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { ConditionalCheckFailedException, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { assignmentGuard } from '@/lib/db/availability';
 import { ddb, ORDERS_STORE_INDEX, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { MAX_PASSCODE_ATTEMPTS } from '@/lib/constants';
@@ -127,7 +129,7 @@ export async function markArrived(order: Order, riderId: string, photoKey: strin
       new UpdateCommand({
         TableName: TABLES.ORDERS,
         Key: { orderId: order.orderId },
-        UpdateExpression: `SET arrivedAt = :at, arrivedBy = :by, arrivalPhotoKey = :key${seconds === undefined ? '' : ', deliverySeconds = :s'}`,
+        UpdateExpression: `SET arrivedAt = :at, arrivedBy = :by, arrivalPhotoKey = :key${seconds === undefined ? '' : ', deliverySeconds = :s'} REMOVE passRequest`,
         ConditionExpression:
           '#status = :dispatched AND attribute_not_exists(arrivedAt) AND (attribute_not_exists(assignedTo) OR assignedTo = :by)',
         ExpressionAttributeNames: { '#status': 'status' },
@@ -150,7 +152,7 @@ export async function markDelivered(orderId: string, riderId: string): Promise<b
       new UpdateCommand({
         TableName: TABLES.ORDERS,
         Key: { orderId },
-        UpdateExpression: 'SET #status = :delivered, deliveredAt = :at, deliveredBy = :by',
+        UpdateExpression: 'SET #status = :delivered, deliveredAt = :at, deliveredBy = :by REMOVE passRequest',
         ConditionExpression: '#status = :dispatched',
         ExpressionAttributeNames: { '#status': 'status' },
         ExpressionAttributeValues: {
@@ -164,6 +166,77 @@ export async function markDelivered(orderId: string, riderId: string): Promise<b
     return true;
   } catch (err) {
     if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+type PassRequest = NonNullable<Order['passRequest']>;
+
+/** Asks another executive to take an order. Only while the asker still holds it and hasn't arrived. */
+export async function requestPass(orderId: string, asked: PassRequest): Promise<boolean> {
+  if (DEV_MODE) return mockStore.requestPass(orderId, asked);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId },
+        UpdateExpression: 'SET passRequest = :p',
+        ConditionExpression: '#status = :dispatched AND assignedTo = :from AND attribute_not_exists(arrivedAt) AND attribute_not_exists(passRequest)',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: { ':p': asked, ':from': asked.from, ':dispatched': 'dispatched' },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/** Withdraws or declines exactly this request. */
+export async function clearPassRequest(orderId: string, asked: PassRequest): Promise<boolean> {
+  if (DEV_MODE) return mockStore.clearPassRequest(orderId);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId },
+        UpdateExpression: 'REMOVE passRequest',
+        ConditionExpression: 'passRequest.#at = :at',
+        ExpressionAttributeNames: { '#at': 'at' },
+        ExpressionAttributeValues: { ':at': asked.at },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/**
+ * The asked executive takes the order: it becomes theirs and the pass is recorded, timed now (by the server), in the
+ * form HLBRStoreCoord writes and the incentives Lambda reads. "lunch": they have started one.
+ */
+export async function acceptPass(order: Order, asked: PassRequest): Promise<'ok' | 'changed' | 'lunch'> {
+  const pass = { from: asked.from, to: asked.to, at: new Date().toISOString(), by: asked.from };
+  if (DEV_MODE) return mockStore.acceptPass(order.orderId, pass) ? 'ok' : 'changed';
+  const update = {
+    TableName: TABLES.ORDERS,
+    Key: { orderId: order.orderId },
+    UpdateExpression: 'SET assignedTo = :to, passes = list_append(if_not_exists(passes, :none), :pass) REMOVE passRequest',
+    ConditionExpression: '#status = :dispatched AND assignedTo = :from AND attribute_not_exists(arrivedAt) AND passRequest.#at = :at',
+    ExpressionAttributeNames: { '#status': 'status', '#at': 'at' },
+    ExpressionAttributeValues: { ':to': asked.to, ':from': asked.from, ':at': asked.at, ':pass': [pass], ':none': [], ':dispatched': 'dispatched' },
+  };
+  const guard = assignmentGuard(asked.to);
+  try {
+    if (guard) await ddb.send(new TransactWriteCommand({ TransactItems: [{ Update: update }, guard] }));
+    else await ddb.send(new UpdateCommand(update));
+    return 'ok';
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return 'changed';
+    if (err instanceof TransactionCanceledException) return err.CancellationReasons?.[1]?.Code === 'ConditionalCheckFailed' ? 'lunch' : 'changed';
     throw err;
   }
 }
