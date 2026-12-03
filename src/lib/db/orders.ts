@@ -218,16 +218,17 @@ export async function clearPassRequest(orderId: string, asked: PassRequest): Pro
  * The asked executive takes the order: it becomes theirs and the pass is recorded, timed now (by the server), in the
  * form HLBRStoreCoord writes and the incentives Lambda reads. "lunch": they have started one.
  */
-export async function acceptPass(order: Order, asked: PassRequest): Promise<'ok' | 'changed' | 'lunch'> {
+export async function acceptPass(order: Order, asked: PassRequest, onward?: PassRequest): Promise<'ok' | 'changed' | 'lunch'> {
   const pass = { from: asked.from, to: asked.to, at: new Date().toISOString(), by: asked.from };
-  if (DEV_MODE) return mockStore.acceptPass(order.orderId, pass) ? 'ok' : 'changed';
+  if (DEV_MODE) return mockStore.acceptPass(order.orderId, pass, onward) ? 'ok' : 'changed';
   const update = {
     TableName: TABLES.ORDERS,
     Key: { orderId: order.orderId },
-    UpdateExpression: 'SET assignedTo = :to, passes = list_append(if_not_exists(passes, :none), :pass) REMOVE passRequest',
+    // `onward` is the relay's next handover, from the executive now taking it.
+    UpdateExpression: `SET assignedTo = :to, passes = list_append(if_not_exists(passes, :none), :pass)${onward ? ', passRequest = :next' : ' REMOVE passRequest'}`,
     ConditionExpression: '#status = :dispatched AND assignedTo = :from AND attribute_not_exists(arrivedAt) AND passRequest.#at = :at',
     ExpressionAttributeNames: { '#status': 'status', '#at': 'at' },
-    ExpressionAttributeValues: { ':to': asked.to, ':from': asked.from, ':at': asked.at, ':pass': [pass], ':none': [], ':dispatched': 'dispatched' },
+    ExpressionAttributeValues: { ':to': asked.to, ':from': asked.from, ':at': asked.at, ':pass': [pass], ':none': [], ':dispatched': 'dispatched', ...(onward ? { ':next': onward } : {}) },
   };
   const guard = assignmentGuard(asked.to);
   try {

@@ -20,7 +20,9 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
   const pass = running ? order.passes?.at(-1) : undefined;
   const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
   // The arrival photo comes first: payment and passcode follow it.
-  const needsPhoto = running && !incoming && photos && !order.arrivedAt;
+  // While a handover is waiting, the holder doesn't arrive or collect: a photo there would stop the time too early.
+  const handingOver = mine && Boolean(order.passRequest) && !order.arrivedAt;
+  const needsPhoto = running && !incoming && !handingOver && photos && !order.arrivedAt;
   const complaint = order.photoComplaint;
   const paid = order.payments?.paymentStatus === 'paid';
 
@@ -73,7 +75,7 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
 
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
-      {incoming && <IncomingPass orderId={order.orderId} fromName={incoming.fromName} />}
+      {incoming && <IncomingPass orderId={order.orderId} fromName={incoming.fromName} atFloor={incoming.atFloor} />}
 
       {needsPhoto && <ArrivalPhoto orderId={order.orderId} />}
 
@@ -111,7 +113,7 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
         )
       ) : assigned ? (
         <p className="border-t border-stone-100 pt-3 text-xs font-semibold text-blue-700">Waiting for dispatch.</p>
-      ) : needsPhoto || incoming ? null : paid ? (
+      ) : needsPhoto || incoming || handingOver ? null : paid ? (
         <PasscodeForm orderId={order.orderId} />
       ) : (
         <CollectPayment orderId={order.orderId} amount={order.orderTotal} />
