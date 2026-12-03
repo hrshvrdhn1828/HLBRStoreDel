@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { getCurrentRider } from '@/lib/auth/rider';
 import { consumePasscodeAttempt, getOrder, markDelivered } from '@/lib/db/orders';
 import { MAX_PASSCODE_ATTEMPTS, PASSCODE_LENGTH } from '@/lib/constants';
+import { photosEnabled } from '@/lib/s3';
 
 function passcodesMatch(submitted: string, expected: string): boolean {
   const a = Buffer.from(submitted);
@@ -59,6 +60,10 @@ export async function POST(
         { error: 'This order has no delivery passcode. Contact the coordinator.' },
         { status: 409 }
       );
+    }
+
+    if (photosEnabled() && !order.arrivedAt) {
+      return NextResponse.json({ error: 'Upload the arrival photo first' }, { status: 409 });
     }
 
     // Payment first, then the passcode. Checked before spending a passcode attempt.

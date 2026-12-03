@@ -48,6 +48,7 @@ const seedOrders = () => new Map<string, Order>(
         deliveryFee: 0,
         orderTotal: 40,
         status: 'dispatched',
+        dispatchedAt: minutesAgo(3),
         assignedTo: DEV_RIDER.employeeId,
         deliveryPasscode: '4821',
         createdAt: minutesAgo(30),
@@ -124,7 +125,7 @@ const seedOrders = () => new Map<string, Order>(
         createdAt: minutesAgo(100),
       },
       {
-        // Not dispatched yet — must never show up in the rider panel.
+        // Not dispatched and nobody assigned — must never show up in the rider panel.
         orderId: 'dev-order-4',
         storeId: 'UPLKO0001',
         orderNumber: 'UPLKO0001081026006',
@@ -139,6 +140,24 @@ const seedOrders = () => new Map<string, Order>(
         status: 'packed',
         deliveryPasscode: '2468',
         createdAt: minutesAgo(10),
+      },
+      {
+        // Assigned to DEV-1 but not dispatched yet: shows as "Assigned".
+        orderId: 'dev-order-7',
+        storeId: 'UPLKO0001',
+        orderNumber: 'UPLKO0001081026007',
+        mobileNumber: '919876543217',
+        customerName: 'Sana',
+        items: [{ productId: 'p2', name: 'Cold Coffee', price: 80, qty: 1 }],
+        floor: '7th Floor',
+        unitNo: 'Unit 702',
+        itemsTotal: 80,
+        deliveryFee: 5,
+        orderTotal: 85,
+        status: 'packed',
+        assignedTo: DEV_RIDER.employeeId,
+        deliveryPasscode: '6262',
+        createdAt: minutesAgo(8),
       },
       {
         // Another store's dispatched order, assigned to nobody: must never show up or be deliverable here.
@@ -200,12 +219,48 @@ export const mockStore = {
     return true;
   },
 
+  markArrived(orderId: string, riderId: string, photoKey: string, at: string, seconds?: number): boolean {
+    const order = orders.get(orderId);
+    if (!order || order.status !== 'dispatched' || order.arrivedAt) return false;
+    orders.set(orderId, { ...order, arrivedAt: at, arrivedBy: riderId, arrivalPhotoKey: photoKey, deliverySeconds: seconds, passRequest: undefined });
+    return true;
+  },
+
+  requestPass(orderId: string, asked: NonNullable<Order['passRequest']>): boolean {
+    const order = orders.get(orderId);
+    if (!order || order.status !== 'dispatched' || order.assignedTo !== asked.from || order.arrivedAt || order.passRequest) return false;
+    orders.set(orderId, { ...order, passRequest: asked });
+    return true;
+  },
+
+  markHandover(orderId: string, handover: { at: string; photoKey: string }): boolean {
+    const order = orders.get(orderId);
+    if (!order?.passRequest || order.passRequest.handover || order.arrivedAt) return false;
+    orders.set(orderId, { ...order, passRequest: { ...order.passRequest, handover } });
+    return true;
+  },
+
+  clearPassRequest(orderId: string): boolean {
+    const order = orders.get(orderId);
+    if (!order?.passRequest) return false;
+    orders.set(orderId, { ...order, passRequest: undefined });
+    return true;
+  },
+
+  acceptPass(orderId: string, pass: NonNullable<Order['passes']>[number], onward?: Order['passRequest']): boolean {
+    const order = orders.get(orderId);
+    if (!order?.passRequest || order.status !== 'dispatched' || order.assignedTo !== pass.from || order.arrivedAt) return false;
+    orders.set(orderId, { ...order, assignedTo: pass.to, passes: [...(order.passes ?? []), pass], passRequest: onward });
+    return true;
+  },
+
   markDelivered(orderId: string, riderId: string): boolean {
     const order = orders.get(orderId);
     if (!order || order.status !== 'dispatched') return false;
     orders.set(orderId, {
       ...order,
       status: 'delivered',
+      passRequest: undefined,
       deliveredAt: new Date().toISOString(),
       deliveredBy: riderId,
     });

@@ -84,6 +84,29 @@ export interface Order {
   // --- Fields this app depends on / writes ---
   /** Delivery executive this dispatched order is assigned to. Set by HLBRStoreCoord when dispatching. */
   assignedTo?: string;
+  /** When the order went out for delivery (set by HLBRStoreCoord): the start of the delivery time. */
+  dispatchedAt?: string;
+  /** Handovers between executives while out for delivery, oldest first (written by HLBRStoreCoord). */
+  passes?: { from: string; to: string; at: string; by: string; acceptedAt?: string; photoKey?: string }[];
+  /** A handover waiting to be accepted: made by the relay (see lib/relay.ts) or by an executive. Accepting records a pass. */
+  passRequest?: {
+    from: string;
+    fromName: string;
+    to: string;
+    toName: string;
+    atFloor?: string;
+    at: string;
+    /** The giver is on the handover floor, with a photo of its number. */
+    handover?: { at: string; photoKey: string };
+  };
+  /** Set by this app when the arrival photo is uploaded, which stops the delivery time. */
+  arrivedAt?: string;
+  arrivedBy?: string;
+  arrivalPhotoKey?: string;
+  /** Dispatch to arrival, in seconds. */
+  deliverySeconds?: number;
+  /** A bad arrival photo reported by the coordinator, decided by the central coordinator (HLBRStoreAdmin). */
+  photoComplaint?: { status: 'open' | 'removed' | 'rejected'; reason: string; reviewNote?: string };
   /** Secret the customer reads out to the rider. Written by the storefront; never sent to the browser here. */
   deliveryPasscode?: string;
   /** Passcode guesses used so far (owned by this app). */
@@ -110,4 +133,17 @@ export interface Rider {
 export interface SessionPayload {
   employeeId: string;
   [key: string]: unknown;
+}
+
+/** One executive's day (sperdy rider-incentives table, partition key employeeId, sort key date). */
+export interface IncentiveDay {
+  employeeId: string;
+  /** YYYY-MM-DD, India time. */
+  date: string;
+  /** Deliveries counted, including ones passed on to someone else. */
+  deliveries: number;
+  /** Of those, left out of the average after a photo complaint. */
+  removed?: number;
+  averageSeconds: number | null;
+  amount?: number;
 }
