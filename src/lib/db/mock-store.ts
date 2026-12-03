@@ -240,10 +240,10 @@ export const mockStore = {
     return true;
   },
 
-  acceptPass(orderId: string, pass: NonNullable<Order['passes']>[number]): boolean {
+  acceptPass(orderId: string, pass: NonNullable<Order['passes']>[number], onward?: Order['passRequest']): boolean {
     const order = orders.get(orderId);
     if (!order?.passRequest || order.status !== 'dispatched' || order.assignedTo !== pass.from || order.arrivedAt) return false;
-    orders.set(orderId, { ...order, assignedTo: pass.to, passes: [...(order.passes ?? []), pass], passRequest: undefined });
+    orders.set(orderId, { ...order, assignedTo: pass.to, passes: [...(order.passes ?? []), pass], passRequest: onward });
     return true;
   },
 

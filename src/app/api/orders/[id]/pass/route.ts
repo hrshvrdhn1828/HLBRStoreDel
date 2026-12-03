@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentRider } from '@/lib/auth/rider';
 import { acceptPass, clearPassRequest, getOrder, requestPass } from '@/lib/db/orders';
 import { listColleagues } from '@/lib/db/team';
+import { getAllotment } from '@/lib/db/floors';
+import { nextHandover } from '@/lib/relay';
 import { getExecutiveRow } from '@/lib/db/availability';
 import { lunchNote } from '@/lib/availability';
 
@@ -42,7 +44,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!pending || pending.to !== rider.employeeId) return refuse(CHANGED);
       const note = lunchNote(await getExecutiveRow(rider.employeeId));
       if (note) return refuse(`You are ${note}.`);
-      const result = await acceptPass(order, pending);
+      // With more executives further up, the relay carries on from here.
+      const [allotment, colleagues] = await Promise.all([getAllotment(rider.storeId), listColleagues(rider.storeId, rider.employeeId)]);
+      const free = (employeeId: string) => colleagues.find((c) => c.employeeId === employeeId && !c.lunch);
+      const next = nextHandover(rider.employeeId, order.floor, allotment, (employeeId) => Boolean(free(employeeId)));
+      const onward = next
+        ? { from: rider.employeeId, fromName: rider.name, to: next.to, toName: free(next.to)!.name, atFloor: next.atFloor, at: new Date().toISOString() }
+        : undefined;
+      const result = await acceptPass(order, pending, onward);
       if (result === 'lunch') return refuse('End your lunch before taking an order.');
       return result === 'ok' ? NextResponse.json({ ok: true }) : refuse(CHANGED);
     }
