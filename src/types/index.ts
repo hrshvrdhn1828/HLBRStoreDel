@@ -87,9 +87,18 @@ export interface Order {
   /** When the order went out for delivery (set by HLBRStoreCoord): the start of the delivery time. */
   dispatchedAt?: string;
   /** Handovers between executives while out for delivery, oldest first (written by HLBRStoreCoord). */
-  passes?: { from: string; to: string; at: string; by: string }[];
+  passes?: { from: string; to: string; at: string; by: string; acceptedAt?: string; photoKey?: string }[];
   /** A handover waiting to be accepted: made by the relay (see lib/relay.ts) or by an executive. Accepting records a pass. */
-  passRequest?: { from: string; fromName: string; to: string; toName: string; atFloor?: string; at: string };
+  passRequest?: {
+    from: string;
+    fromName: string;
+    to: string;
+    toName: string;
+    atFloor?: string;
+    at: string;
+    /** The giver is on the handover floor, with a photo of its number. */
+    handover?: { at: string; photoKey: string };
+  };
   /** Set by this app when the arrival photo is uploaded, which stops the delivery time. */
   arrivedAt?: string;
   arrivedBy?: string;

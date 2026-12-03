@@ -233,6 +233,13 @@ export const mockStore = {
     return true;
   },
 
+  markHandover(orderId: string, handover: { at: string; photoKey: string }): boolean {
+    const order = orders.get(orderId);
+    if (!order?.passRequest || order.passRequest.handover || order.arrivedAt) return false;
+    orders.set(orderId, { ...order, passRequest: { ...order.passRequest, handover } });
+    return true;
+  },
+
   clearPassRequest(orderId: string): boolean {
     const order = orders.get(orderId);
     if (!order?.passRequest) return false;

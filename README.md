@@ -25,6 +25,7 @@ A coordinator picks the delivery executive when dispatching an order (in `HLBRSt
 ## Arrived photo, delivery time and incentives
 
 - **Pass order** (running orders, before the photo): the holder asks another executive, who must accept; the pass is recorded and timed at acceptance. 
+- **Floor photo at a handover:** the giver may photograph the floor number when they get there. That time becomes the pass time, so a late acceptance counts against the taker (who can then no longer decline). Without a photo, the pass is timed at acceptance. Photos go beside the arrival photos.
 - **Lunch:** the store manager sets today's time in HLBRStoreCoord. Only inside it can the executive tap Start lunch (not while holding or being passed an order); End lunch early closes that time. No new orders come during the whole time, started or not. Stored on the executive's own row; needs `dynamodb:UpdateItem` on the executives table limited to the lunch fields (HLBRStoreCoord's README). Set it before deploying.
 - **Arrived: take photo** (running orders): a photo showing part of the delivery address, saved to `Orders/Deliveries/Arrivals/images/` in the private documents bucket. It stops the delivery time (`dispatchedAt` to `arrivedAt`, stored as `deliverySeconds`); then the rider calls the customer, collects payment and enters the passcode. With `S3_DOCUMENTS_BUCKET` empty or `off` there is no photo step; with it, an order can't be marked delivered without the photo.
 - **Your floors today** shows the floors the store manager allotted in the Coord panel.
