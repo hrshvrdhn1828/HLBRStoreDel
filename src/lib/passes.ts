@@ -27,3 +27,9 @@ export function passLegs<P extends PassTimes>(passes: P[] | undefined, dispatche
       return { pass, index, held, waited: pass.acceptedAt ? seconds(pass.at, pass.acceptedAt) : undefined };
     });
 }
+
+/** After the passes: who took the order to the customer, and how long from receiving it to the arrival photo. */
+export function finalLeg(passes: PassTimes[] | undefined, dispatchedAt: string | undefined, arrivedAt: string | undefined) {
+  const last = passLegs(passes, dispatchedAt).at(-1)?.pass;
+  return last && arrivedAt && arrivedAt >= last.at ? { pass: last, seconds: seconds(last.at, arrivedAt) } : undefined;
+}
