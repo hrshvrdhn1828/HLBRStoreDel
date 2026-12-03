@@ -26,15 +26,18 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+const PING = 988; // B5
+const PONG = 659; // E5
 /** The "ping-pong" alert (as for a new order in the Coord panel): a high note and a lower note, three times over, so it is hard to miss. */
-function playNewDeliveryAlert() {
+const ALERT = [PING, PONG, PING, PONG, PING, PONG];
+/** Any other change to a delivery: one short ping-pong. */
+const BEEP = [PING, PONG];
+
+function play(notes: number[]) {
   const ctx = getAudioContext();
   if (!ctx) return;
   void ctx.resume().then(() => {
     if (ctx.state !== 'running') return; // still locked: the on-screen alert shows instead
-    const PING = 988; // B5
-    const PONG = 659; // E5
-    const notes = [PING, PONG, PING, PONG, PING, PONG];
     notes.forEach((frequency, i) => {
       const start = ctx.currentTime + i * 0.22 + Math.floor(i / 2) * 0.12;
       const osc = ctx.createOscillator();
@@ -54,7 +57,8 @@ function playNewDeliveryAlert() {
 
 /**
  * Keeps the delivery list live: listens on the realtime WebSocket and re-reads the orders when one of this executive's
- * deliveries changes, with a banner and a ping-pong sound when one is given to them. If the socket is down it reconnects
+ * deliveries changes, with a short beep. An order new to them, or a giver waiting on a handover floor, gets the longer
+ * ping-pong alert; only a new order also gets the "new delivery" banner. If the socket is down it reconnects
  * with backoff (at once when the internet comes back) and, in the meantime, refreshes every 30 s. A phone suspends the
  * page when the screen is locked or the browser is in the background: nothing sounds then, and the list catches up on
  * return.
@@ -109,6 +113,12 @@ export default function LiveDeliveries() {
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let quietUntil = 0; // so one change that arrives as several messages sounds once
+    const sound = (notes: number[]) => {
+      if (notes === BEEP && Date.now() < quietUntil) return;
+      quietUntil = Date.now() + 2500;
+      play(notes);
+    };
 
     const stopPing = () => {
       if (pingTimer) clearInterval(pingTimer);
@@ -200,10 +210,8 @@ export default function LiveDeliveries() {
           try {
             const message = JSON.parse(event.data);
             if (message.type !== 'delivery-changed') return;
-            if (message.isNew) {
-              setNewDeliveries((n) => n + 1);
-              playNewDeliveryAlert();
-            }
+            if (message.isNew) setNewDeliveries((n) => n + 1);
+            sound(message.isNew || message.waiting ? ALERT : BEEP);
             refresh();
           } catch {
             // ignore anything that isn't ours
