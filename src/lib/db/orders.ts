@@ -119,6 +119,28 @@ export async function recordPayment(order: Order, channel: PaymentChannel, recor
   }
 }
 
+/** Records the arrival, once, while this executive still has the order out. False otherwise. */
+export async function markArrived(order: Order, riderId: string, photoKey: string, at: string, seconds?: number): Promise<boolean> {
+  if (DEV_MODE) return mockStore.markArrived(order.orderId, riderId, photoKey, at, seconds);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId: order.orderId },
+        UpdateExpression: `SET arrivedAt = :at, arrivedBy = :by, arrivalPhotoKey = :key${seconds === undefined ? '' : ', deliverySeconds = :s'}`,
+        ConditionExpression:
+          '#status = :dispatched AND attribute_not_exists(arrivedAt) AND (attribute_not_exists(assignedTo) OR assignedTo = :by)',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: { ':at': at, ':by': riderId, ':key': photoKey, ':dispatched': 'dispatched', ...(seconds === undefined ? {} : { ':s': seconds }) },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
 /** Moves a dispatched order to delivered. Returns false if it was no longer dispatched. */
 export async function markDelivered(orderId: string, riderId: string): Promise<boolean> {
   if (DEV_MODE) return mockStore.markDelivered(orderId, riderId);

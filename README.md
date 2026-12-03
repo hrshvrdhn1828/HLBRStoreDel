@@ -4,7 +4,7 @@ Rider-facing delivery panel for HLBR Store. Deploys separately from the storefro
 
 ## What this is
 
-A deliberately tiny Next.js app. Riders see the orders that are **out for delivery** (status `dispatched`) and can mark one **delivered** only by entering the passcode the customer gives them at the door. It also has a read-only "Delivered" tab. It never touches products or the customer `hlbr_store_users` table, and it can't set any status other than `delivered`.
+A deliberately tiny Next.js app. Riders see their **running orders** (out for delivery, status `dispatched`, plus ones assigned to them that aren't dispatched yet) and can mark a dispatched one **delivered** only by entering the passcode the customer gives them at the door. It also has a read-only "Delivered" tab. It never touches products or the customer `hlbr_store_users` table, and it can't set any status other than `delivered`.
 
 Setup, stack, and Amplify steps follow `../NEW-SATELLITE-APP-PLAYBOOK.md`; this app is the same shape as `HLBRStoreCoord`.
 
@@ -16,11 +16,17 @@ Each rider belongs to exactly one store (`storeId` on their `hlbr_store_del_exec
 
 A coordinator picks the delivery executive when dispatching an order (in `HLBRStoreCoord`), which sets `assignedTo` on the order. Each executive then sees only their own work (`src/lib/visibility.ts`):
 
-- **Out for delivery:** dispatched orders assigned to them.
+- **Running orders:** dispatched orders assigned to them (red **Running**), then orders assigned to them that are still Packing or Packed (blue **Assigned**: no call, payment or passcode until dispatched).
 - **Delivered:** orders they delivered.
 - `POST /api/orders/[id]/deliver` rejects anyone else with a 403 **before** spending a passcode attempt, so nobody can guess (or lock) another executive's order. This is enforced on the server, not just hidden in the UI.
 - Orders dispatched **before** assignment existed have no `assignedTo`. They stay visible to every executive, marked "Not assigned to anyone yet", so they can still be delivered. Once the backlog clears this is a no-op.
-- To hand an order to someone else, the coordinator dispatches it again with a different executive.
+- To pass a dispatched order to someone else (e.g. relaying to high floors), the coordinator dispatches it again with a different executive. The delivery time (`dispatchedAt`) is kept and the handover is recorded in `passes`.
+
+## Arrived photo, delivery time and incentives
+
+- **Arrived: take photo** (running orders): a photo showing part of the delivery address, saved to `Orders/Deliveries/Arrivals/images/` in the private documents bucket. It stops the delivery time (`dispatchedAt` to `arrivedAt`, stored as `deliverySeconds`); then the rider calls the customer, collects payment and enters the passcode. With `S3_DOCUMENTS_BUCKET` empty or `off` there is no photo step; with it, an order can't be marked delivered without the photo.
+- **Your floors today** shows the floors the store manager allotted in the Coord panel.
+- **Earnings** (`/earnings`): every day of a month with deliveries, average and amount, the month total for salary, and any photo complaints. The figures come from the `sperdy_del_executives_incentives` table, written by HLBRStoreAdmin's `lambda/rider-incentives` (rules and AWS setup there).
 
 ## Live delivery alerts
 
@@ -69,7 +75,7 @@ Every page and API route calls `getCurrentRider()` (`src/lib/auth/rider.ts`), wh
 1. `npm install`
 2. `.env.local` (gitignored) is set up with `DEV_MODE=true`: the app runs fully in-memory, seeded with
    - Executive `HLBR-STORE-DEL-1` and `HLBR-STORE-DEL-2` (a second one, to test assignment), both with password `pass@1234`
-   - Dispatched orders: `4821` (assigned to DEL-1), `1357` (assigned to DEL-2), `7777` (unassigned, like an order from before assignment existed); two delivered orders; one packed order (which must not appear); and a dispatched order from another store, `UPLKO0002` (which must not appear)
+   - Dispatched orders: `4821` (assigned to DEL-1), `1357` (assigned to DEL-2), `7777` (unassigned, like an order from before assignment existed); two delivered orders; a packed order assigned to DEV-1 (shows as Assigned), an unassigned packed order (which must not appear); and a dispatched order from another store, `UPLKO0002` (which must not appear)
 3. `npm run dev` → http://localhost:3000 (redirects to `/login`)
 
 ## Provisioning a real rider

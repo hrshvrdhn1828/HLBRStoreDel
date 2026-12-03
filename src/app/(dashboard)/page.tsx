@@ -1,16 +1,19 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentRider } from '@/lib/auth/rider';
-import { isVisibleToExecutive } from '@/lib/visibility';
+import { ASSIGNED_STATUSES, isVisibleToExecutive } from '@/lib/visibility';
 import { listOrdersByStatus } from '@/lib/db/orders';
 import OrderCard from '@/components/OrderCard';
+import { getMyFloors } from '@/lib/db/floors';
+import { photosEnabled } from '@/lib/s3';
+import type { OrderStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
 const TABS = [
-  { key: 'active', label: 'Out for delivery', status: 'dispatched', empty: 'No orders out for delivery.' },
-  { key: 'delivered', label: 'Delivered', status: 'delivered', empty: 'No delivered orders yet.' },
-] as const;
+  { key: 'active', label: 'Running orders', statuses: ['dispatched', ...ASSIGNED_STATUSES], empty: 'No running or assigned orders.' },
+  { key: 'delivered', label: 'Delivered', statuses: ['delivered'], empty: 'No delivered orders yet.' },
+];
 
 export default async function DashboardPage({
   searchParams,
@@ -23,12 +26,19 @@ export default async function DashboardPage({
 
   const { tab: tabParam } = await searchParams;
   const tab = TABS.find((t) => t.key === tabParam) ?? TABS[0];
-  const orders = (await listOrdersByStatus(rider.storeId, [tab.status])).filter((o) =>
-    isVisibleToExecutive(o, rider.employeeId)
-  );
+  const orders = (await listOrdersByStatus(rider.storeId, tab.statuses as OrderStatus[]))
+    .filter((o) => isVisibleToExecutive(o, rider.employeeId))
+    // Running orders first, then the assigned ones; each keeps the list's newest-first order.
+    .sort((a, b) => Number(b.status === 'dispatched') - Number(a.status === 'dispatched'));
+
+  const floors = await getMyFloors(rider.storeId, rider.employeeId);
 
   return (
     <div className="flex flex-col gap-4">
+      <p className="rounded-lg border border-grass-200 bg-grass-50 px-3 py-2 text-sm text-stone-700">
+        <b>Your floors today:</b> {floors.length ? floors.join(', ') : 'not allotted yet'}
+      </p>
+
       <div className="flex gap-2">
         {TABS.map((t) => (
           <Link
@@ -50,7 +60,7 @@ export default async function DashboardPage({
       ) : (
         <div className="flex flex-col gap-3">
           {orders.map((order) => (
-            <OrderCard key={order.orderId} order={order} />
+            <OrderCard key={order.orderId} order={order} photos={photosEnabled()} />
           ))}
         </div>
       )}

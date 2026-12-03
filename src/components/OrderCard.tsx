@@ -2,11 +2,21 @@ import PasscodeForm from '@/components/PasscodeForm';
 import CollectPayment from '@/components/CollectPayment';
 import PaymentInfo from '@/components/PaymentInfo';
 import CallButton from '@/components/CallButton';
+import ArrivalPhoto from '@/components/ArrivalPhoto';
+import { formatDuration } from '@/lib/duration';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
-export default function OrderCard({ order }: { order: RiderOrder }) {
+export default function OrderCard({ order, photos }: { order: RiderOrder; photos: boolean }) {
   const delivered = order.status === 'delivered';
+  const running = order.status === 'dispatched';
+  // Assigned but not dispatched yet: shown so it is expected, with nothing to do on it.
+  const assigned = !delivered && !running;
+  const pass = running ? order.passes?.at(-1) : undefined;
+  const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
+  // The arrival photo comes first: payment and passcode follow it.
+  const needsPhoto = running && photos && !order.arrivedAt;
+  const complaint = order.photoComplaint;
   const paid = order.payments?.paymentStatus === 'paid';
 
   return (
@@ -25,18 +35,43 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
         <div className="text-right">
           <span
             className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
-              delivered ? 'bg-grass-100 text-grass-700' : 'bg-amber-100 text-amber-800'
+              delivered ? 'bg-grass-100 text-grass-700' : running ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'
             }`}
           >
-            {delivered ? ORDER_STATUS_LABELS.delivered : 'Out for delivery'}
+            {delivered ? ORDER_STATUS_LABELS.delivered : running ? 'Running' : 'Assigned'}
           </span>
         </div>
       </div>
 
+      {running && order.dispatchedAt && (
+        <p className="text-xs font-semibold text-red-700">
+          Dispatched at {time(order.dispatchedAt)}
+          {pass && pass.to === order.assignedTo && ` · passed to you at ${time(pass.at)}`}
+        </p>
+      )}
+
+      {delivered && order.deliverySeconds !== undefined && (
+        <p className="rounded-md bg-fuchsia-700 px-3 py-2 text-center text-base font-bold text-white">Delivery time: {formatDuration(order.deliverySeconds)}</p>
+      )}
+      {running && order.arrivedAt && (
+        <p className="rounded-md bg-fuchsia-50 px-3 py-2 text-sm font-bold text-fuchsia-800">
+          Arrived{order.deliverySeconds !== undefined ? ` in ${formatDuration(order.deliverySeconds)}` : ''}. Now call the customer.
+        </p>
+      )}
+      {complaint && (
+        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+          Photo complaint: {complaint.reason} —{' '}
+          {complaint.status === 'open' ? 'under review' : complaint.status === 'removed' ? 'upheld, left out of your average' : 'rejected'}
+          {complaint.reviewNote ? ` (${complaint.reviewNote})` : ''}
+        </p>
+      )}
+
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
+      {needsPhoto && <ArrivalPhoto orderId={order.orderId} />}
+
       {/* The number is never shown: the rider calls through the virtual number. */}
-      {!delivered && <CallButton orderId={order.orderId} label="Call customer" />}
+      {running && <CallButton orderId={order.orderId} label="Call customer" />}
 
       <div className="rounded-lg bg-stone-50 p-3">
         {order.items.map((item) => (
@@ -53,7 +88,7 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
         </div>
       </div>
 
-      {!delivered && !order.assignedTo && (
+      {running && !order.assignedTo && (
         <p className="text-xs text-amber-700">
           Not assigned to anyone yet — confirm with the coordinator before taking it.
         </p>
@@ -65,7 +100,9 @@ export default function OrderCard({ order }: { order: RiderOrder }) {
             Delivered {new Date(order.deliveredAt).toLocaleString('en-IN')}
           </p>
         )
-      ) : paid ? (
+      ) : assigned ? (
+        <p className="border-t border-stone-100 pt-3 text-xs font-semibold text-blue-700">Waiting for dispatch.</p>
+      ) : needsPhoto ? null : paid ? (
         <PasscodeForm orderId={order.orderId} />
       ) : (
         <CollectPayment orderId={order.orderId} amount={order.orderTotal} />
