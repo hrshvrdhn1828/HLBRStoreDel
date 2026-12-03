@@ -1,0 +1,105 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getCurrentRider } from '@/lib/auth/rider';
+import { istToday, listIncentiveDays } from '@/lib/db/incentives';
+import { listOrdersByStatus } from '@/lib/db/orders';
+import { formatDuration } from '@/lib/duration';
+
+export const dynamic = 'force-dynamic';
+
+const MIN_DELIVERIES = 20; // as in HLBRStoreAdmin's lambda/rider-incentives/compute.mjs
+
+const shiftMonth = (month: string, by: number) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+};
+const dayLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', weekday: 'short', timeZone: 'UTC' });
+
+/** The delivery boy's incentive, day by day for a month, and the month's total (added to the salary at month end). */
+export default async function EarningsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  const rider = await getCurrentRider();
+  if (!rider) redirect('/login');
+  const today = istToday();
+  const asked = (await searchParams).month;
+  const month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) && asked <= today.slice(0, 7) ? asked : today.slice(0, 7);
+
+  const [days, delivered] = await Promise.all([
+    listIncentiveDays(rider.employeeId, month).catch((err) => {
+      console.error('Reading incentives failed', err);
+      return null;
+    }),
+    listOrdersByStatus(rider.storeId, ['delivered']),
+  ]);
+  const complaints = delivered.filter((o) => o.arrivedBy === rider.employeeId && o.photoComplaint && o.arrivedAt?.slice(0, 7) === month);
+  const total = days?.reduce((sum, d) => sum + (d.amount ?? 0), 0) ?? 0;
+  const byDate = new Map(days?.map((d) => [d.date, d]));
+  const last = month === today.slice(0, 7) ? Number(today.slice(8)) : new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  const dates = Array.from({ length: last }, (_, i) => `${month}-${String(last - i).padStart(2, '0')}`);
+  const title = new Date(`${month}-01T12:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <Link href={`/earnings?month=${shiftMonth(month, -1)}`} className="rounded-md border border-stone-200 px-3 py-1 text-sm">← Previous</Link>
+        <h1 className="text-lg font-bold text-stone-800">{title}</h1>
+        {month < today.slice(0, 7) ? (
+          <Link href={`/earnings?month=${shiftMonth(month, 1)}`} className="rounded-md border border-stone-200 px-3 py-1 text-sm">Next →</Link>
+        ) : (
+          <span className="w-20" />
+        )}
+      </div>
+
+      {days === null ? (
+        <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">Your incentives can&apos;t be read right now. Try again later.</p>
+      ) : (
+        <>
+          <div className="rounded-xl bg-fuchsia-700 p-4 text-center text-white">
+            <p className="text-xs font-semibold uppercase tracking-wide opacity-80">Month total, added to your salary at month end</p>
+            <p className="text-3xl font-extrabold">₹{total}</p>
+          </div>
+          <p className="text-xs text-stone-500">An amount is earned on days with at least {MIN_DELIVERIES} deliveries. Figures update about every 15 minutes.</p>
+          <table className="w-full rounded-xl border border-stone-100 bg-white text-sm">
+            <thead>
+              <tr className="text-left text-xs text-stone-500">
+                <th className="p-2">Day</th>
+                <th className="p-2 text-right">Deliveries</th>
+                <th className="p-2 text-right">Average</th>
+                <th className="p-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dates.map((date) => {
+                const d = byDate.get(date);
+                return (
+                  <tr key={date} className={`border-t border-stone-100 ${d ? 'text-stone-800' : 'text-stone-400'}`}>
+                    <td className="p-2">{dayLabel(date)}</td>
+                    <td className="p-2 text-right">
+                      {d?.deliveries ?? 0}
+                      {d?.removed ? <span className="block text-[11px] text-red-600">{d.removed} not in average</span> : null}
+                    </td>
+                    <td className="p-2 text-right">{d?.averageSeconds != null ? formatDuration(d.averageSeconds) : '–'}</td>
+                    <td className="p-2 text-right font-bold">₹{d?.amount ?? 0}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {complaints.length > 0 && (
+        <section className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
+          <h2 className="text-sm font-bold text-red-700">Photo complaints</h2>
+          {complaints.map((o) => (
+            <p key={o.orderId} className="text-xs text-stone-700">
+              #{o.orderNumber}: {o.photoComplaint!.reason} —{' '}
+              {o.photoComplaint!.status === 'open' ? 'under review' : o.photoComplaint!.status === 'removed' ? 'upheld, left out of your average' : 'rejected'}
+              {o.photoComplaint!.reviewNote ? ` (${o.photoComplaint!.reviewNote})` : ''}{' '}
+              <a href={`/api/orders/${o.orderId}/arrival-photo`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">View photo</a>
+            </p>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

@@ -16,4 +16,8 @@ export const ORDERS_STORE_INDEX = 'storeId-createdAt-index';
 export const TABLES = {
   ORDERS: process.env.DYNAMODB_ORDERS_TABLE || 'hlbr_store_orders',
   DEL_EXECUTIVES: process.env.DYNAMODB_DEL_EXECUTIVES_TABLE || 'hlbr_store_del_executives',
+  // Owned by the storefront / Coord; only this store's floorAllotment is read.
+  STORES: process.env.DYNAMODB_STORES_TABLE || 'sperdy_stores',
+  // Written by HLBRStoreAdmin's rider-incentives Lambda; read-only here.
+  INCENTIVES: process.env.DYNAMODB_RIDER_INCENTIVES_TABLE || 'sperdy_del_executives_incentives',
 };
