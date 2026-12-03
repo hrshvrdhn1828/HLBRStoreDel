@@ -88,6 +88,8 @@ export interface Order {
   dispatchedAt?: string;
   /** Handovers between executives while out for delivery, oldest first (written by HLBRStoreCoord). */
   passes?: { from: string; to: string; at: string; by: string }[];
+  /** This app: an executive asking another to take the order. Accepting it records a pass. */
+  passRequest?: { from: string; fromName: string; to: string; toName: string; at: string };
   /** Set by this app when the arrival photo is uploaded, which stops the delivery time. */
   arrivedAt?: string;
   arrivedBy?: string;

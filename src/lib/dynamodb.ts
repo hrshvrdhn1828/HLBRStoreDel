@@ -19,5 +19,5 @@ export const TABLES = {
   // Owned by the storefront / Coord; only this store's floorAllotment is read.
   STORES: process.env.DYNAMODB_STORES_TABLE || 'sperdy_stores',
   // Written by HLBRStoreAdmin's rider-incentives Lambda; read-only here.
-  INCENTIVES: process.env.DYNAMODB_RIDER_INCENTIVES_TABLE || 'sperdy_del_executives_incentives',
+  INCENTIVES: process.env.DYNAMODB_DEL_EX_INCENTIVES_TABLE || 'sperdy_del_executives_incentives',
 };
