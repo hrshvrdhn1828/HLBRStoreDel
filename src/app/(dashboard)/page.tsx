@@ -8,7 +8,7 @@ import LunchButton from '@/components/LunchButton';
 import { getAllotment } from '@/lib/db/floors';
 import { listColleagues } from '@/lib/db/team';
 import { getExecutiveRow } from '@/lib/db/availability';
-import { lunchNote, plannedToday, startedLunch } from '@/lib/availability';
+import { istTime, lunchNote, plannedToday, startedLunch } from '@/lib/availability';
 import { photosEnabled } from '@/lib/s3';
 import type { OrderStatus } from '@/types';
 
@@ -56,7 +56,7 @@ export default async function DashboardPage({
         <LunchButton
           started={startedLunch(mine.row)}
           note={lunchNote(mine.row)}
-          planned={planned ? `${planned.from} to ${planned.to}` : null}
+          planned={planned ? { ...planned, over: istTime(new Date()) >= planned.to } : null}
           holding={holding}
         />
       )}
