@@ -5,6 +5,7 @@ import CallButton from '@/components/CallButton';
 import ArrivalPhoto from '@/components/ArrivalPhoto';
 import { IncomingPass, PassOrder } from '@/components/PassControls';
 import type { Colleague } from '@/lib/db/team';
+import PassLines from '@/components/PassLines';
 import { formatDuration } from '@/lib/duration';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
@@ -65,6 +66,13 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
           Arrived{order.deliverySeconds !== undefined ? ` in ${formatDuration(order.deliverySeconds)}` : ''}. Now call the customer.
         </p>
       )}
+      <PassLines
+        orderId={order.orderId}
+        passes={order.passes}
+        show={(p) => p.from === me || p.to === me}
+        dispatchedAt={order.dispatchedAt}
+        nameOf={(id) => (id === me ? 'You' : (colleagues.find((c) => c.employeeId === id)?.name ?? id))}
+      />
       {complaint && (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
           Photo complaint: {complaint.reason} —{' '}
@@ -75,14 +83,14 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
 
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
-      {incoming && <IncomingPass orderId={order.orderId} fromName={incoming.fromName} atFloor={incoming.atFloor} />}
+      {incoming && <IncomingPass orderId={order.orderId} fromName={incoming.fromName} atFloor={incoming.atFloor} reachedAt={incoming.handover?.at} />}
 
       {needsPhoto && <ArrivalPhoto orderId={order.orderId} />}
 
       {/* The number is never shown: the rider calls through the virtual number. */}
       {running && !incoming && <CallButton orderId={order.orderId} label="Call customer" />}
 
-      {mine && !order.arrivedAt && <PassOrder order={order} colleagues={colleagues} />}
+      {mine && !order.arrivedAt && <PassOrder order={order} colleagues={colleagues} photos={photos} />}
 
       <div className="rounded-lg bg-stone-50 p-3">
         {order.items.map((item) => (

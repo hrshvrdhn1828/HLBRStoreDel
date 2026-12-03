@@ -37,6 +37,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (action === 'cancel' || action === 'decline') {
       const mine = action === 'cancel' ? pending?.from : pending?.to;
       if (!pending || mine !== rider.employeeId) return refuse(CHANGED);
+      // Once the giver is waiting on the floor, declining would put the wait back on them.
+      if (action === 'decline' && pending.handover) return refuse(`${pending.fromName} is already waiting on the floor. Accept the order.`);
       return (await clearPassRequest(id, pending)) ? NextResponse.json({ ok: true }) : refuse(CHANGED);
     }
 

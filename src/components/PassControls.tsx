@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Colleague } from '@/lib/db/team';
+import ArrivalPhoto from '@/components/ArrivalPhoto';
 import type { RiderOrder } from '@/types';
 
 function usePass(orderId: string) {
@@ -26,20 +27,29 @@ function usePass(orderId: string) {
   return { send, busy, error };
 }
 
+const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
+
 const solid = 'rounded-md bg-grass-500 px-3 py-2 text-sm font-semibold text-white disabled:bg-stone-300';
 const plain = 'rounded-md border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50';
 
 /** Shown to the executive being asked to take an order. */
-export function IncomingPass({ orderId, fromName, atFloor }: { orderId: string; fromName: string; atFloor?: string }) {
+export function IncomingPass({ orderId, fromName, atFloor, reachedAt }: { orderId: string; fromName: string; atFloor?: string; reachedAt?: string }) {
   const { send, busy, error } = usePass(orderId);
   return (
     <div className="flex flex-col gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 p-3">
       <p className="text-sm font-bold text-stone-800">
-        {atFloor ? `${fromName} will hand you this order on the ${atFloor}.` : `${fromName} wants to pass this order to you.`} Accept it once you have it.
+        {reachedAt
+          ? `${fromName} reached ${atFloor ? `the ${atFloor}` : 'the handover floor'} at ${time(reachedAt)} and is waiting. Your time has started.`
+          : atFloor
+            ? `${fromName} will hand you this order on the ${atFloor}. Accept it once you have it.`
+            : `${fromName} wants to pass this order to you. Accept it once you have it.`}
       </p>
+      {reachedAt && (
+        <a href={`/api/orders/${orderId}/handover-photo`} target="_blank" rel="noopener noreferrer" className="w-fit text-xs font-semibold underline">Floor photo</a>
+      )}
       <div className="flex gap-2">
         <button type="button" onClick={() => void send('accept')} disabled={busy} className={`flex-1 ${solid}`}>Accept</button>
-        <button type="button" onClick={() => void send('decline')} disabled={busy} className={`flex-1 ${plain}`}>Decline</button>
+        {!reachedAt && <button type="button" onClick={() => void send('decline')} disabled={busy} className={`flex-1 ${plain}`}>Decline</button>}
       </div>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
@@ -47,21 +57,36 @@ export function IncomingPass({ orderId, fromName, atFloor }: { orderId: string; 
 }
 
 /** Shown to the executive holding an order that is out: pass it on, or see and cancel the pass being waited for. */
-export function PassOrder({ order, colleagues }: { order: RiderOrder; colleagues: Colleague[] }) {
+export function PassOrder({ order, colleagues, photos }: { order: RiderOrder; colleagues: Colleague[]; photos: boolean }) {
   const { send, busy, error } = usePass(order.orderId);
   const [open, setOpen] = useState(false);
   const covering = colleagues.find((c) => !c.lunch && c.floors.includes(order.floor));
   const [chosen, setChosen] = useState('');
   const to = chosen || covering?.employeeId || '';
 
-  if (order.passRequest) {
+  const asked = order.passRequest;
+  if (asked) {
+    const { handover } = asked;
     return (
-      <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 p-3">
+      <div className="flex flex-col gap-2 rounded-lg bg-amber-50 p-3">
         <p className="text-sm font-bold text-amber-800">
-          Hand over to {order.passRequest.toName}
-          {order.passRequest.atFloor ? ` on the ${order.passRequest.atFloor}` : ''}. Waiting for them to accept.
+          {handover
+            ? `You reached the floor at ${time(handover.at)}. Waiting for ${asked.toName} to accept: your time has stopped.`
+            : `Hand over to ${asked.toName}${asked.atFloor ? ` on the ${asked.atFloor}` : ''}. Waiting for them to accept.`}
         </p>
-        <button type="button" onClick={() => void send('cancel')} disabled={busy} className={plain}>Cancel pass</button>
+        {handover ? (
+          <a href={`/api/orders/${order.orderId}/handover-photo`} target="_blank" rel="noopener noreferrer" className="w-fit text-xs font-semibold underline">Floor photo</a>
+        ) : (
+          photos && (
+            <ArrivalPhoto
+              orderId={order.orderId}
+              step="handover"
+              label={asked.atFloor ? `Reached ${asked.atFloor}: take photo` : 'Reached the floor: take photo'}
+              hint="Show the floor number on the wall. Your time stops here."
+            />
+          )
+        )}
+        <button type="button" onClick={() => void send('cancel')} disabled={busy} className={`w-fit ${plain}`}>Cancel pass</button>
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>
     );

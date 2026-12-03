@@ -193,6 +193,27 @@ export async function requestPass(orderId: string, asked: PassRequest): Promise<
   }
 }
 
+/** Notes that the giver is on the handover floor, once, while the request still stands. */
+export async function markHandover(orderId: string, asked: PassRequest, handover: NonNullable<PassRequest['handover']>): Promise<boolean> {
+  if (DEV_MODE) return mockStore.markHandover(orderId, handover);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId },
+        UpdateExpression: 'SET passRequest.handover = :h',
+        ConditionExpression: '#status = :dispatched AND assignedTo = :from AND attribute_not_exists(arrivedAt) AND passRequest.#at = :at AND attribute_not_exists(passRequest.handover)',
+        ExpressionAttributeNames: { '#status': 'status', '#at': 'at' },
+        ExpressionAttributeValues: { ':h': handover, ':from': asked.from, ':at': asked.at, ':dispatched': 'dispatched' },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
 /** Withdraws or declines exactly this request. */
 export async function clearPassRequest(orderId: string, asked: PassRequest): Promise<boolean> {
   if (DEV_MODE) return mockStore.clearPassRequest(orderId);
@@ -215,18 +236,27 @@ export async function clearPassRequest(orderId: string, asked: PassRequest): Pro
 }
 
 /**
- * The asked executive takes the order: it becomes theirs and the pass is recorded, timed now (by the server), in the
- * form HLBRStoreCoord writes and the incentives Lambda reads. "lunch": they have started one.
+ * The asked executive takes the order: it becomes theirs and the pass is recorded in the form HLBRStoreCoord writes and
+ * the incentives Lambda reads. It is timed by the giver's floor photo if there is one, so a late acceptance counts
+ * against the taker; otherwise now (by the server). "lunch": the taker has started one.
  */
 export async function acceptPass(order: Order, asked: PassRequest, onward?: PassRequest): Promise<'ok' | 'changed' | 'lunch'> {
-  const pass = { from: asked.from, to: asked.to, at: new Date().toISOString(), by: asked.from };
+  const now = new Date().toISOString();
+  const pass = {
+    from: asked.from,
+    to: asked.to,
+    at: asked.handover?.at ?? now,
+    by: asked.from,
+    ...(asked.handover ? { acceptedAt: now, photoKey: asked.handover.photoKey } : {}),
+  };
   if (DEV_MODE) return mockStore.acceptPass(order.orderId, pass, onward) ? 'ok' : 'changed';
   const update = {
     TableName: TABLES.ORDERS,
     Key: { orderId: order.orderId },
     // `onward` is the relay's next handover, from the executive now taking it.
     UpdateExpression: `SET assignedTo = :to, passes = list_append(if_not_exists(passes, :none), :pass)${onward ? ', passRequest = :next' : ' REMOVE passRequest'}`,
-    ConditionExpression: '#status = :dispatched AND assignedTo = :from AND attribute_not_exists(arrivedAt) AND passRequest.#at = :at',
+    // A floor photo taken since the request was read must not be lost: the taker is asked to accept again.
+    ConditionExpression: `#status = :dispatched AND assignedTo = :from AND attribute_not_exists(arrivedAt) AND passRequest.#at = :at${asked.handover ? '' : ' AND attribute_not_exists(passRequest.handover)'}`,
     ExpressionAttributeNames: { '#status': 'status', '#at': 'at' },
     ExpressionAttributeValues: { ':to': asked.to, ':from': asked.from, ':at': asked.at, ':pass': [pass], ':none': [], ':dispatched': 'dispatched', ...(onward ? { ':next': onward } : {}) },
   };
