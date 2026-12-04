@@ -10,6 +10,12 @@ export interface Colleague {
   lunch: string | null;
 }
 
+/** Names for these executives, wherever they are now: someone who carried an order may no longer be a colleague. */
+export async function executiveNames(ids: string[]): Promise<Record<string, string>> {
+  const rows = await Promise.all([...new Set(ids)].map((id) => getExecutiveRow(id).catch(() => undefined)));
+  return Object.fromEntries(rows.flatMap((row) => (row?.name ? [[row.employeeId, row.name]] : [])));
+}
+
 /** The other delivery executives in the store's floor allotment, with their floors and whether they're at lunch. */
 export async function listColleagues(storeId: string, me: string): Promise<Colleague[]> {
   const allotment = await getAllotment(storeId);

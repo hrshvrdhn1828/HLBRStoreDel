@@ -6,7 +6,7 @@ import { listOrdersByStatus } from '@/lib/db/orders';
 import OrderCard from '@/components/OrderCard';
 import LunchButton from '@/components/LunchButton';
 import { getAllotment } from '@/lib/db/floors';
-import { listColleagues } from '@/lib/db/team';
+import { executiveNames, listColleagues } from '@/lib/db/team';
 import { getExecutiveRow } from '@/lib/db/availability';
 import { istTime, lunchNote, plannedToday, startedLunch } from '@/lib/availability';
 import { photosEnabled } from '@/lib/s3';
@@ -42,6 +42,10 @@ export default async function DashboardPage({
     return fallback;
   };
   const colleagues = await listColleagues(rider.storeId, rider.employeeId).catch(hide([]));
+  // For the time breakdown of passed orders: everyone who carried one, whether or not they are in today's floor allotment.
+  const known = Object.fromEntries(colleagues.map((c) => [c.employeeId, c.name]));
+  const carried = orders.flatMap((o) => (o.passes ?? []).flatMap((p) => [p.from, p.to]));
+  const names = { ...known, ...(await executiveNames(carried.filter((id) => id !== rider.employeeId && !known[id]))) };
   const mine = await getExecutiveRow(rider.employeeId).then((row) => ({ row })).catch(hide(null));
   const planned = plannedToday(mine?.row);
   const holding = (await listOrdersByStatus(rider.storeId, ['dispatched', ...ASSIGNED_STATUSES])).some((o) => o.assignedTo === rider.employeeId);
@@ -82,7 +86,7 @@ export default async function DashboardPage({
       ) : (
         <div className="flex flex-col gap-3">
           {orders.map((order) => (
-            <OrderCard key={order.orderId} order={order} photos={photosEnabled()} me={rider.employeeId} colleagues={colleagues} />
+            <OrderCard key={order.orderId} order={order} photos={photosEnabled()} me={rider.employeeId} colleagues={colleagues} names={names} />
           ))}
         </div>
       )}

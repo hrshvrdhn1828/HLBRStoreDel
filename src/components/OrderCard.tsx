@@ -7,10 +7,11 @@ import { IncomingPass, PassOrder } from '@/components/PassControls';
 import type { Colleague } from '@/lib/db/team';
 import PassLines from '@/components/PassLines';
 import { formatDuration } from '@/lib/duration';
+import { passLegs } from '@/lib/passes';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
-export default function OrderCard({ order, photos, me, colleagues }: { order: RiderOrder; photos: boolean; me: string; colleagues: Colleague[] }) {
+export default function OrderCard({ order, photos, me, colleagues, names }: { order: RiderOrder; photos: boolean; me: string; colleagues: Colleague[]; names: Record<string, string> }) {
   const delivered = order.status === 'delivered';
   const running = order.status === 'dispatched';
   // Assigned but not dispatched yet: shown so it is expected, with nothing to do on it.
@@ -26,6 +27,8 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
   const needsPhoto = running && !incoming && !handingOver && photos && !order.arrivedAt;
   const complaint = order.photoComplaint;
   const paid = order.payments?.paymentStatus === 'paid';
+  // A passed order shows its total inside the breakdown, with each executive's part.
+  const passed = passLegs(order.passes, order.dispatchedAt).length > 0;
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-stone-100 bg-white p-4">
@@ -58,7 +61,7 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
         </p>
       )}
 
-      {delivered && order.deliverySeconds !== undefined && (
+      {delivered && !passed && order.deliverySeconds !== undefined && (
         <p className="rounded-md bg-fuchsia-700 px-3 py-2 text-center text-base font-bold text-white">Delivery time: {formatDuration(order.deliverySeconds)}</p>
       )}
       {running && order.arrivedAt && (
@@ -69,10 +72,11 @@ export default function OrderCard({ order, photos, me, colleagues }: { order: Ri
       <PassLines
         orderId={order.orderId}
         passes={order.passes}
-        show={(p) => p.from === me || p.to === me}
         dispatchedAt={order.dispatchedAt}
         arrivedAt={order.arrivedAt}
-        nameOf={(id) => (id === me ? 'You' : (colleagues.find((c) => c.employeeId === id)?.name ?? id))}
+        delivered={delivered}
+        me={me}
+        nameOf={(id) => (id === me ? 'You' : (names[id] ?? id))}
       />
       {complaint && (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
