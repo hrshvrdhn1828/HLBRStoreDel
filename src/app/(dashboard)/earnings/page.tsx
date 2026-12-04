@@ -4,10 +4,12 @@ import { getCurrentRider } from '@/lib/auth/rider';
 import { istToday, listIncentiveDays } from '@/lib/db/incentives';
 import { listOrdersByStatus } from '@/lib/db/orders';
 import { formatDuration } from '@/lib/duration';
+import IncentiveChart from '@/components/IncentiveChart';
+import IncentiveProgress, { todaySlab } from '@/components/IncentiveProgress';
+import { incentiveAfter, todayRun } from '@/lib/incentive';
+import { RULE_FROM } from '@/lib/incentive-rules/compute.mjs';
 
 export const dynamic = 'force-dynamic';
-
-const MIN_DELIVERIES = 20; // as in HLBRStoreAdmin's lambda/rider-incentives/compute.mjs
 
 const shiftMonth = (month: string, by: number) => {
   const [y, m] = month.split('-').map(Number);
@@ -31,6 +33,9 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
     listOrdersByStatus(rider.storeId, ['delivered']),
   ]);
   const complaints = delivered.filter((o) => o.arrivedBy === rider.employeeId && o.photoComplaint && o.arrivedAt?.slice(0, 7) === month);
+  const after = incentiveAfter();
+  const run = todayRun(rider.storeId, rider.employeeId, delivered);
+  const current = month === today.slice(0, 7);
   const total = days?.reduce((sum, d) => sum + (d.amount ?? 0), 0) ?? 0;
   const byDate = new Map(days?.map((d) => [d.date, d]));
   const last = month === today.slice(0, 7) ? Number(today.slice(8)) : new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
@@ -40,24 +45,31 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <Link href={`/earnings?month=${shiftMonth(month, -1)}`} className="rounded-md border border-stone-200 px-3 py-1 text-sm">← Previous</Link>
+        <Link href={`/earnings?month=${shiftMonth(month, -1)}`} className="whitespace-nowrap rounded-md border border-stone-200 px-3 py-1 text-sm">← Previous</Link>
         <h1 className="text-lg font-bold text-stone-800">{title}</h1>
         {month < today.slice(0, 7) ? (
-          <Link href={`/earnings?month=${shiftMonth(month, 1)}`} className="rounded-md border border-stone-200 px-3 py-1 text-sm">Next →</Link>
+          <Link href={`/earnings?month=${shiftMonth(month, 1)}`} className="whitespace-nowrap rounded-md border border-stone-200 px-3 py-1 text-sm">Next →</Link>
         ) : (
           <span className="w-20" />
         )}
       </div>
 
+      {current && <IncentiveProgress run={run} after={after} />}
+
       {days === null ? (
         <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">Your incentives can&apos;t be read right now. Try again later.</p>
       ) : (
+        <div className="rounded-xl bg-fuchsia-700 p-4 text-center text-white">
+          <p className="text-xs font-semibold uppercase tracking-wide opacity-80">Month total, added to your salary at month end</p>
+          <p className="text-3xl font-extrabold">₹{total}</p>
+        </div>
+      )}
+
+      <IncentiveChart mine={current ? todaySlab(run) : -1} after={after} />
+
+      {days !== null && (
         <>
-          <div className="rounded-xl bg-fuchsia-700 p-4 text-center text-white">
-            <p className="text-xs font-semibold uppercase tracking-wide opacity-80">Month total, added to your salary at month end</p>
-            <p className="text-3xl font-extrabold">₹{total}</p>
-          </div>
-          <p className="text-xs text-stone-500">An amount is earned on days with at least {MIN_DELIVERIES} deliveries. Figures update about every 15 minutes.</p>
+          <p className="text-xs text-stone-500">From {dayLabel(RULE_FROM)}, an amount is earned on days with more than {after} deliveries; earlier days needed 20. The figures below update about every 15 minutes.</p>
           <table className="w-full rounded-xl border border-stone-100 bg-white text-sm">
             <thead>
               <tr className="text-left text-xs text-stone-500">
