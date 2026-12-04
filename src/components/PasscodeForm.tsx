@@ -35,7 +35,7 @@ export default function PasscodeForm({ orderId }: { orderId: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-2 border-t border-stone-100 pt-3">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2 border-t border-stone-300 pt-3">
       <label className="flex flex-col gap-1 text-xs">
         <span className="font-medium text-stone-600">Customer passcode</span>
         <input
@@ -46,7 +46,7 @@ export default function PasscodeForm({ orderId }: { orderId: string }) {
           value={passcode}
           onChange={(e) => setPasscode(e.target.value.replace(/\D/g, ''))}
           placeholder={'•'.repeat(PASSCODE_LENGTH)}
-          className="rounded-md border border-stone-200 px-3 py-2 text-center text-lg tracking-[0.5em] focus:border-grass-400 focus:outline-none"
+          className="rounded-md border border-stone-300 bg-white px-3 py-2 text-center text-lg tracking-[0.5em] focus:border-grass-400 focus:outline-none"
         />
       </label>
       {error && <p className="text-xs text-red-600">{error}</p>}

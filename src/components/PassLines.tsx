@@ -44,7 +44,7 @@ export default function PassLines({
   );
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-fuchsia-200 p-2">
+    <div className="flex flex-col gap-1.5 rounded-lg border border-fuchsia-300 bg-white p-2">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-fuchsia-800">Passed order: time breakdown</p>
       {legs.map(({ pass, index, held, waited }, i) => {
         const since = i === 0 ? dispatchedAt : legs[i - 1].pass.at;
