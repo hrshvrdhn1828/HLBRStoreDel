@@ -55,7 +55,7 @@ export default function ArrivalPhoto({
   }
 
   return (
-    <div className="flex flex-col gap-1 border-t border-stone-100 pt-3">
+    <div className="flex flex-col gap-1 border-t border-stone-300 pt-3">
       {/* `capture` opens the camera directly on phones. */}
       <input ref={input} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
       <button type="button" onClick={() => input.current?.click()} disabled={busy} className="rounded-lg bg-fuchsia-700 px-4 py-3 text-base font-bold text-white hover:bg-fuchsia-800 disabled:opacity-60">

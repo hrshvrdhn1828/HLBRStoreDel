@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentRider } from '@/lib/auth/rider';
@@ -84,9 +85,12 @@ export default async function DashboardPage({
       {orders.length === 0 ? (
         <p className="py-16 text-center text-stone-400">{tab.empty}</p>
       ) : (
-        <div className="flex flex-col gap-3">
-          {orders.map((order) => (
-            <OrderCard key={order.orderId} order={order} photos={photosEnabled()} me={rider.employeeId} colleagues={colleagues} names={names} />
+        <div className="flex flex-col gap-5">
+          {orders.map((order, i) => (
+            <Fragment key={order.orderId}>
+              {i > 0 && <hr aria-hidden className="border-t-4 border-dashed border-stone-400" />}
+              <OrderCard order={order} position={i} photos={photosEnabled()} me={rider.employeeId} colleagues={colleagues} names={names} />
+            </Fragment>
           ))}
         </div>
       )}
