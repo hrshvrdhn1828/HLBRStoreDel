@@ -59,7 +59,7 @@ export default function OrderCard({ order, photos, me, colleagues, names, positi
         </p>
         <p className="text-sm text-stone-700">{order.unitNo}</p>
         <p className="mt-1 text-xs text-stone-500">
-          {new Date(order.createdAt).toLocaleString('en-IN')}
+          {new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
         </p>
       </div>
 
@@ -130,7 +130,7 @@ export default function OrderCard({ order, photos, me, colleagues, names, positi
       {delivered ? (
         order.deliveredAt && (
           <p className="text-xs text-stone-500">
-            Delivered {new Date(order.deliveredAt).toLocaleString('en-IN')}
+            Delivered {new Date(order.deliveredAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
           </p>
         )
       ) : assigned ? (
