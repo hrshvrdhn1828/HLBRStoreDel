@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentRider } from '@/lib/auth/rider';
 import { ASSIGNED_STATUSES, isVisibleToExecutive } from '@/lib/visibility';
-import { listOrdersByStatus } from '@/lib/db/orders';
+import { listDeliveredSince, listOrdersByStatus } from '@/lib/db/orders';
+import IncentiveProgress from '@/components/IncentiveProgress';
+import { incentiveAfter, todayRun, todaysOrdersSince } from '@/lib/incentive';
 import OrderCard from '@/components/OrderCard';
 import LunchButton from '@/components/LunchButton';
 import { getAllotment } from '@/lib/db/floors';
@@ -49,6 +51,10 @@ export default async function DashboardPage({
   const names = { ...known, ...(await executiveNames(carried.filter((id) => id !== rider.employeeId && !known[id]))) };
   const mine = await getExecutiveRow(rider.employeeId).then((row) => ({ row })).catch(hide(null));
   const planned = plannedToday(mine?.row);
+  // Hidden if it can't be worked out: it must never get in the way of the orders.
+  const run = await listDeliveredSince(rider.storeId, todaysOrdersSince())
+    .then((delivered) => todayRun(rider.storeId, rider.employeeId, delivered))
+    .catch(hide(null));
   const holding = (await listOrdersByStatus(rider.storeId, ['dispatched', ...ASSIGNED_STATUSES])).some((o) => o.assignedTo === rider.employeeId);
 
   return (
@@ -56,6 +62,8 @@ export default async function DashboardPage({
       <p className="rounded-lg border border-grass-200 bg-grass-50 px-3 py-2 text-sm text-stone-700">
         <b>Your floors today:</b> {floors.length ? floors.join(', ') : 'not allotted yet'}
       </p>
+
+      {run && <IncentiveProgress run={run} after={incentiveAfter()} />}
 
       {mine && (
         <LunchButton

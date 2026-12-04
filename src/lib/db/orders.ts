@@ -21,6 +21,30 @@ export function toRiderOrder(order: Order): RiderOrder {
   return { ...rest, mobileNumber: '' };
 }
 
+/** One store's delivered orders placed since a time: enough to work out a day without reading the whole history. */
+export async function listDeliveredSince(storeId: string, since: string): Promise<RiderOrder[]> {
+  if (DEV_MODE) return mockStore.listOrdersByStatus(storeId, ['delivered']).filter((o) => o.createdAt >= since).map(toRiderOrder);
+
+  const items: Order[] = [];
+  let lastKey: QueryCommandInput['ExclusiveStartKey'];
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLES.ORDERS,
+        IndexName: ORDERS_STORE_INDEX,
+        KeyConditionExpression: 'storeId = :storeId AND createdAt >= :since',
+        FilterExpression: '#status = :delivered',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: { ':storeId': storeId, ':since': since, ':delivered': 'delivered' },
+        ExclusiveStartKey: lastKey,
+      })
+    );
+    items.push(...((res.Items as Order[]) ?? []));
+    lastKey = res.LastEvaluatedKey;
+  } while (lastKey);
+  return items.map(toRiderOrder);
+}
+
 /**
  * One store's orders in the given statuses, newest first. Queries the storeId-createdAt-index GSI
  * and filters by status; paginates because a Query reads at most 1 MB *before* the filter is
