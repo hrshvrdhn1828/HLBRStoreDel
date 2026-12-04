@@ -7,7 +7,7 @@ import { formatDuration } from '@/lib/duration';
 import IncentiveChart from '@/components/IncentiveChart';
 import IncentiveProgress, { todaySlab } from '@/components/IncentiveProgress';
 import { incentiveAfter, todayRun } from '@/lib/incentive';
-import { RULE_FROM } from '@/lib/incentive-rules/compute.mjs';
+import { istDate, RULE_FROM } from '@/lib/incentive-rules/compute.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +32,7 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
     }),
     listOrdersByStatus(rider.storeId, ['delivered']),
   ]);
-  const complaints = delivered.filter((o) => o.arrivedBy === rider.employeeId && o.photoComplaint && o.arrivedAt?.slice(0, 7) === month);
+  const complaints = delivered.filter((o) => o.arrivedBy === rider.employeeId && o.photoComplaint && o.arrivedAt && istDate(o.arrivedAt).slice(0, 7) === month);
   const after = incentiveAfter();
   const run = todayRun(rider.storeId, rider.employeeId, delivered);
   const current = month === today.slice(0, 7);
