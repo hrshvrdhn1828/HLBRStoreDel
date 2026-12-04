@@ -30,7 +30,7 @@ function usePass(orderId: string) {
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' });
 
 const solid = 'rounded-md bg-grass-500 px-3 py-2 text-sm font-semibold text-white disabled:bg-stone-300';
-const plain = 'rounded-md border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50';
+const plain = 'rounded-md bg-white border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50';
 
 /** Shown to the executive being asked to take an order. */
 export function IncomingPass({ orderId, fromName, atFloor, reachedAt }: { orderId: string; fromName: string; atFloor?: string; reachedAt?: string }) {

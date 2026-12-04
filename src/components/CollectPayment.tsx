@@ -81,7 +81,7 @@ export default function CollectPayment({ orderId, amount }: { orderId: string; a
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-stone-100 pt-3">
+    <div className="flex flex-col gap-2 border-t border-stone-300 pt-3">
       {step === 'start' && (
         <button type="button" onClick={() => setStep('choose')} className={primary}>
           Collect Payment ₹{amount}

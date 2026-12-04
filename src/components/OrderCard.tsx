@@ -11,7 +11,14 @@ import { passLegs } from '@/lib/passes';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
-export default function OrderCard({ order, photos, me, colleagues, names }: { order: RiderOrder; photos: boolean; me: string; colleagues: Colleague[]; names: Record<string, string> }) {
+/** Neighbouring orders take turns between these, so where one ends and the next begins is plain at a glance. */
+const TONES = [
+  { card: 'border-blue-600 bg-blue-50', head: 'border-blue-600 bg-blue-100' },
+  { card: 'border-amber-500 bg-amber-50', head: 'border-amber-500 bg-amber-200' },
+];
+
+export default function OrderCard({ order, photos, me, colleagues, names, position }: { order: RiderOrder; photos: boolean; me: string; colleagues: Colleague[]; names: Record<string, string>; position: number }) {
+  const tone = TONES[position % TONES.length];
   const delivered = order.status === 'delivered';
   const running = order.status === 'dispatched';
   // Assigned but not dispatched yet: shown so it is expected, with nothing to do on it.
@@ -31,27 +38,29 @@ export default function OrderCard({ order, photos, me, colleagues, names }: { or
   const passed = passLegs(order.passes, order.dispatchedAt).length > 0;
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-stone-100 bg-white p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-stone-400">Order #{order.orderNumber}</p>
-          <p className="text-sm font-semibold text-stone-800">
-            {order.customerName} · Floor {order.floor}
-          </p>
-          <p className="text-xs text-stone-400">{order.unitNo}</p>
-          <p className="mt-1 text-xs text-stone-400">
-            {new Date(order.createdAt).toLocaleString('en-IN')}
-          </p>
-        </div>
-        <div className="text-right">
+    <article aria-label={`Order ${order.orderNumber}`} className={`flex flex-col gap-3 overflow-hidden rounded-2xl border-4 p-3 shadow-md ${tone.card}`}>
+      <header className={`-mx-3 -mt-3 border-b-4 px-3 py-2 ${tone.head}`}>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-stone-700">Order ID</p>
           <span
-            className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
-              delivered ? 'bg-grass-100 text-grass-700' : running ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'
+            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${
+              delivered ? 'bg-green-700 text-white' : running ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'
             }`}
           >
             {delivered ? ORDER_STATUS_LABELS.delivered : running ? 'Running' : 'Assigned'}
           </span>
         </div>
+        <h2 className="break-all text-[min(1.5rem,6.6vw)] font-extrabold leading-tight tracking-wide text-stone-900">{order.orderNumber}</h2>
+      </header>
+
+      <div>
+        <p className="text-base font-bold text-stone-900">
+          {order.customerName} · Floor {order.floor}
+        </p>
+        <p className="text-sm text-stone-700">{order.unitNo}</p>
+        <p className="mt-1 text-xs text-stone-500">
+          {new Date(order.createdAt).toLocaleString('en-IN')}
+        </p>
       </div>
 
       {running && order.dispatchedAt && (
@@ -97,7 +106,7 @@ export default function OrderCard({ order, photos, me, colleagues, names }: { or
 
       {mine && !order.arrivedAt && <PassOrder order={order} colleagues={colleagues} photos={photos} />}
 
-      <div className="rounded-lg bg-stone-50 p-3">
+      <div className="rounded-lg border border-stone-200 bg-white p-3">
         {order.items.map((item) => (
           <div key={item.productId} className="flex justify-between py-0.5 text-sm text-stone-700">
             <span>
@@ -125,12 +134,12 @@ export default function OrderCard({ order, photos, me, colleagues, names }: { or
           </p>
         )
       ) : assigned ? (
-        <p className="border-t border-stone-100 pt-3 text-xs font-semibold text-blue-700">Waiting for dispatch.</p>
+        <p className="border-t border-stone-300 pt-3 text-xs font-semibold text-blue-700">Waiting for dispatch.</p>
       ) : needsPhoto || incoming || handingOver ? null : paid ? (
         <PasscodeForm orderId={order.orderId} />
       ) : (
         <CollectPayment orderId={order.orderId} amount={order.orderTotal} />
       )}
-    </div>
+    </article>
   );
 }
