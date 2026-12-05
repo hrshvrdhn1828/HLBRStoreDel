@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { riderDelivery, syncOrderPayment } from '@/lib/payments';
 import { recordPayment } from '@/lib/db/orders';
 import { DOOR_PAYMENT_CHANNELS } from '@/lib/constants';
+import { doorBlock } from '@/lib/door';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -32,6 +33,8 @@ export async function POST(request: NextRequest, { params }: Params) {
   try {
     const found = await riderDelivery(id);
     if ('error' in found) return NextResponse.json({ error: found.error }, { status: found.status });
+    const blocked = doorBlock(found.order);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
     // The customer may have paid the QR before handing over cash: don't take the money twice.
     // If Cashfree can't be reached (or its keys are wrong), cash must still be recordable.
     const current = await syncOrderPayment(id).catch((err) => {

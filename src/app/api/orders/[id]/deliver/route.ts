@@ -4,6 +4,7 @@ import { getCurrentRider } from '@/lib/auth/rider';
 import { consumePasscodeAttempt, getOrder, markDelivered } from '@/lib/db/orders';
 import { MAX_PASSCODE_ATTEMPTS, PASSCODE_LENGTH } from '@/lib/constants';
 import { photosEnabled } from '@/lib/s3';
+import { doorBlock } from '@/lib/door';
 
 function passcodesMatch(submitted: string, expected: string): boolean {
   const a = Buffer.from(submitted);
@@ -65,6 +66,9 @@ export async function POST(
     if (photosEnabled() && !order.arrivedAt) {
       return NextResponse.json({ error: 'Upload the arrival photo first' }, { status: 409 });
     }
+
+    const blocked = doorBlock(order);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
 
     // Payment first, then the passcode. Checked before spending a passcode attempt.
     if (order.payments?.paymentStatus !== 'paid') {
