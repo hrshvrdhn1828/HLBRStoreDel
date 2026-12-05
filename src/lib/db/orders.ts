@@ -11,7 +11,8 @@ import { ddb, ORDERS_STORE_INDEX, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { MAX_PASSCODE_ATTEMPTS } from '@/lib/constants';
 import { mockStore } from '@/lib/db/mock-store';
-import type { Order, OrderStatus, PaymentChannel, RiderOrder } from '@/types';
+import { pendingReturn } from '@/lib/returns';
+import type { Order, OrderStatus, PaymentChannel, RiderOrder, ParcelReturn } from '@/types';
 
 /** Drops the secret fields so they can never reach a rider's browser. */
 export function toRiderOrder(order: Order): RiderOrder {
@@ -21,9 +22,9 @@ export function toRiderOrder(order: Order): RiderOrder {
   return { ...rest, mobileNumber: '' };
 }
 
-/** One store's delivered orders placed since a time: enough to work out a day without reading the whole history. */
+/** One store's orders placed since a time that count towards a day: delivered, or reported at the door (the first visit counts). */
 export async function listDeliveredSince(storeId: string, since: string): Promise<RiderOrder[]> {
-  if (DEV_MODE) return mockStore.listOrdersByStatus(storeId, ['delivered']).filter((o) => o.createdAt >= since).map(toRiderOrder);
+  if (DEV_MODE) return mockStore.listOrdersSince(storeId, since).filter((o) => o.status === 'delivered' || o.firstVisit || o.issue?.atDoor).map(toRiderOrder);
 
   const items: Order[] = [];
   let lastKey: QueryCommandInput['ExclusiveStartKey'];
@@ -33,9 +34,9 @@ export async function listDeliveredSince(storeId: string, since: string): Promis
         TableName: TABLES.ORDERS,
         IndexName: ORDERS_STORE_INDEX,
         KeyConditionExpression: 'storeId = :storeId AND createdAt >= :since',
-        FilterExpression: '#status = :delivered',
-        ExpressionAttributeNames: { '#status': 'status' },
-        ExpressionAttributeValues: { ':storeId': storeId, ':since': since, ':delivered': 'delivered' },
+        FilterExpression: '#status = :delivered OR attribute_exists(firstVisit) OR #issue.atDoor = :true',
+        ExpressionAttributeNames: { '#status': 'status', '#issue': 'issue' },
+        ExpressionAttributeValues: { ':storeId': storeId, ':since': since, ':delivered': 'delivered', ':true': true },
         ExclusiveStartKey: lastKey,
       })
     );
@@ -115,7 +116,7 @@ export async function consumePasscodeAttempt(orderId: string): Promise<boolean> 
  * Marks an order paid at the door, once (false if it already is). `recordedBy` is the rider when they took the money
  * by hand; a payment confirmed by Cashfree has none. The invoice Lambda acts as soon as this is written.
  */
-export async function recordPayment(order: Order, channel: PaymentChannel, recordedBy?: string): Promise<boolean> {
+export async function recordPayment(order: Order, channel: PaymentChannel, recordedBy?: string, transaction?: Pick<NonNullable<Order['payments']>, 'cfPaymentId' | 'bankReference'>): Promise<boolean> {
   const payments: Order['payments'] = {
     ...order.payments,
     paymentStatus: 'paid',
@@ -125,6 +126,7 @@ export async function recordPayment(order: Order, channel: PaymentChannel, recor
     paymentChannel: channel,
     paidAt: new Date().toISOString(),
     ...(recordedBy ? { paymentRecordedBy: recordedBy } : {}),
+    ...transaction,
   };
   if (DEV_MODE) return mockStore.recordPayment(order.orderId, payments);
 
@@ -167,8 +169,78 @@ export async function markArrived(order: Order, riderId: string, photoKey: strin
   }
 }
 
-/** Moves a dispatched order to delivered. Returns false if it was no longer dispatched. */
-export async function markDelivered(orderId: string, riderId: string): Promise<boolean> {
+/** Sets or clears "the customer has issues accepting", while this executive is there and no report has been sent. */
+export async function setDoorFlag(orderId: string, riderId: string, flagged: boolean): Promise<boolean> {
+  if (DEV_MODE) return mockStore.setDoorFlag(orderId, riderId, flagged);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId },
+        UpdateExpression: flagged ? 'SET doorFlag = :flag' : 'REMOVE doorFlag',
+        ConditionExpression:
+          '#status = :dispatched AND attribute_exists(arrivedAt) AND (attribute_not_exists(assignedTo) OR assignedTo = :by) AND attribute_not_exists(#issue)',
+        ExpressionAttributeNames: { '#status': 'status', '#issue': 'issue' },
+        ExpressionAttributeValues: { ':dispatched': 'dispatched', ':by': riderId, ...(flagged ? { ':flag': { by: riderId, at: new Date().toISOString() } } : {}) },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/** How far back a return still on its way is looked for. */
+const RETURN_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The store's orders with goods still on their way back. */
+export async function listReturns(storeId: string): Promise<RiderOrder[]> {
+  const since = new Date(Date.now() - RETURN_LOOKBACK_MS).toISOString();
+  if (DEV_MODE) return mockStore.listOrdersSince(storeId, since).filter((o) => pendingReturn(o)).map(toRiderOrder);
+  const items: Order[] = [];
+  let lastKey: QueryCommandInput['ExclusiveStartKey'];
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: TABLES.ORDERS,
+        IndexName: ORDERS_STORE_INDEX,
+        KeyConditionExpression: 'storeId = :storeId AND createdAt >= :since',
+        FilterExpression: 'attribute_exists(#return) AND attribute_not_exists(#return.#received)',
+        ExpressionAttributeNames: { '#return': 'parcelReturn', '#received': 'received' },
+        ExpressionAttributeValues: { ':storeId': storeId, ':since': since },
+        ExclusiveStartKey: lastKey,
+      })
+    );
+    items.push(...((res.Items as Order[]) ?? []));
+    lastKey = res.LastEvaluatedKey;
+  } while (lastKey);
+  return items.map(toRiderOrder);
+}
+
+/** Writes the next state of a return, only if nobody else has changed it and the store hasn't received it. */
+export async function saveReturn(orderId: string, rev: number, next: ParcelReturn): Promise<boolean> {
+  if (DEV_MODE) return mockStore.saveReturn(orderId, rev, next);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId },
+        UpdateExpression: 'SET #return = :next',
+        ConditionExpression: '#return.#rev = :rev AND attribute_not_exists(#return.#received)',
+        ExpressionAttributeNames: { '#return': 'parcelReturn', '#rev': 'rev', '#received': 'received' },
+        ExpressionAttributeValues: { ':next': next, ':rev': rev },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/** Moves a dispatched order to delivered. Returns false if it was no longer dispatched, or a parcel problem arrived. */
+export async function markDelivered(orderId: string, riderId: string, replacement = false): Promise<boolean> {
   if (DEV_MODE) return mockStore.markDelivered(orderId, riderId);
 
   try {
@@ -176,10 +248,13 @@ export async function markDelivered(orderId: string, riderId: string): Promise<b
       new UpdateCommand({
         TableName: TABLES.ORDERS,
         Key: { orderId },
-        UpdateExpression: 'SET #status = :delivered, deliveredAt = :at, deliveredBy = :by REMOVE passRequest',
-        ConditionExpression: '#status = :dispatched',
-        ExpressionAttributeNames: { '#status': 'status' },
+        // Delivering a replacement also completes the report.
+        UpdateExpression: `SET #status = :delivered, deliveredAt = :at, deliveredBy = :by${replacement ? ', #issue.#state = :replaced' : ''} REMOVE passRequest, doorFlag`,
+        // Not if the customer reported a parcel problem as the passcode was being entered.
+        ConditionExpression: replacement ? '#status = :dispatched AND #issue.#state = :replacing' : '#status = :dispatched AND (attribute_not_exists(#issue) OR #issue.#state <> :replace)',
+        ExpressionAttributeNames: { '#status': 'status', '#issue': 'issue', '#state': 'state' },
         ExpressionAttributeValues: {
+          ...(replacement ? { ':replaced': 'replaced', ':replacing': 'replacing' } : { ':replace': 'replace' }),
           ':delivered': 'delivered',
           ':dispatched': 'dispatched',
           ':at': new Date().toISOString(),

@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentRider } from '@/lib/auth/rider';
 import { ASSIGNED_STATUSES, isVisibleToExecutive } from '@/lib/visibility';
-import { listDeliveredSince, listOrdersByStatus } from '@/lib/db/orders';
+import { listDeliveredSince, listOrdersByStatus, listReturns } from '@/lib/db/orders';
+import ReturnCard, { type ReturnView } from '@/components/ReturnCard';
+import { meetingFloor, receiverOf } from '@/lib/returns';
 import IncentiveProgress from '@/components/IncentiveProgress';
 import { incentiveAfter, todayRun, todaysOrdersSince } from '@/lib/incentive';
 import OrderCard from '@/components/OrderCard';
@@ -13,6 +15,7 @@ import { executiveNames, listColleagues } from '@/lib/db/team';
 import { getExecutiveRow } from '@/lib/db/availability';
 import { istTime, lunchNote, plannedToday, startedLunch } from '@/lib/availability';
 import { photosEnabled } from '@/lib/s3';
+import { doorOn } from '@/lib/doorOn';
 import type { OrderStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -57,6 +60,24 @@ export default async function DashboardPage({
     .catch(hide(null));
   const holding = (await listOrdersByStatus(rider.storeId, ['dispatched', ...ASSIGNED_STATUSES])).some((o) => o.assignedTo === rider.employeeId);
 
+  // Goods on their way back, shown to whoever has them and whoever takes them next, whatever the order is doing now.
+  const returns: ReturnView[] = [];
+  if (tab.key === 'active') {
+    const back = await listReturns(rider.storeId).catch(hide([]));
+    if (back.length) {
+      const team = await listColleagues(rider.storeId, '').catch(hide([]));
+      const free = (id: string) => team.some((c) => c.employeeId === id && !c.lunch);
+      const found = await executiveNames(back.map((o) => o.parcelReturn!.holder)).catch(hide({} as Record<string, string>));
+      for (const order of back) {
+        const { holder } = order.parcelReturn!;
+        const next = receiverOf(order.parcelReturn!, free);
+        if (holder !== rider.employeeId && next !== rider.employeeId) continue;
+        const taker = team.find((c) => c.employeeId === next);
+        returns.push({ order, holding: holder === rider.employeeId, holderName: found[holder] ?? holder, nextName: next ? (taker?.name ?? next) : undefined, floor: meetingFloor(taker?.floors) });
+      }
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <p className="rounded-lg border border-grass-200 bg-grass-50 px-3 py-2 text-sm text-stone-700">
@@ -90,6 +111,8 @@ export default async function DashboardPage({
         ))}
       </div>
 
+      {returns.map((view) => <ReturnCard key={view.order.orderId} view={view} photos={photosEnabled()} />)}
+
       {orders.length === 0 ? (
         <p className="py-16 text-center text-stone-400">{tab.empty}</p>
       ) : (
@@ -97,7 +120,7 @@ export default async function DashboardPage({
           {orders.map((order, i) => (
             <Fragment key={order.orderId}>
               {i > 0 && <hr aria-hidden className="border-t-4 border-dashed border-stone-400" />}
-              <OrderCard order={order} position={i} photos={photosEnabled()} me={rider.employeeId} colleagues={colleagues} names={names} />
+              <OrderCard order={order} position={i} photos={photosEnabled()} door={doorOn()} me={rider.employeeId} colleagues={colleagues} names={names} />
             </Fragment>
           ))}
         </div>

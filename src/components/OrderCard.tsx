@@ -8,6 +8,8 @@ import type { Colleague } from '@/lib/db/team';
 import PassLines from '@/components/PassLines';
 import { formatDuration } from '@/lib/duration';
 import { passLegs } from '@/lib/passes';
+import DoorProblem from '@/components/DoorProblem';
+import { canFlag, openDoorIssue } from '@/lib/door';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
@@ -17,7 +19,7 @@ const TONES = [
   { card: 'border-amber-500 bg-amber-50', head: 'border-amber-500 bg-amber-200' },
 ];
 
-export default function OrderCard({ order, photos, me, colleagues, names, position }: { order: RiderOrder; photos: boolean; me: string; colleagues: Colleague[]; names: Record<string, string>; position: number }) {
+export default function OrderCard({ order, photos, door, me, colleagues, names, position }: { order: RiderOrder; photos: boolean; door: boolean; me: string; colleagues: Colleague[]; names: Record<string, string>; position: number }) {
   const tone = TONES[position % TONES.length];
   const delivered = order.status === 'delivered';
   const running = order.status === 'dispatched';
@@ -34,6 +36,10 @@ export default function OrderCard({ order, photos, me, colleagues, names, positi
   const needsPhoto = running && !incoming && !handingOver && photos && !order.arrivedAt;
   const complaint = order.photoComplaint;
   const paid = order.payments?.paymentStatus === 'paid';
+  // A problem at the door replaces payment and passcode until it is settled.
+  const reported = running && Boolean(openDoorIssue(order));
+  const flagged = running && Boolean(order.doorFlag) && !paid && !order.issue;
+  const doorShown = running && !incoming && (reported || flagged || (door && canFlag(order)));
   // A passed order shows its total inside the breakdown, with each executive's part.
   const passed = passLegs(order.passes, order.dispatchedAt).length > 0;
 
@@ -95,6 +101,21 @@ export default function OrderCard({ order, photos, me, colleagues, names, positi
         </p>
       )}
 
+      {order.issue?.state === 'replacing' && !delivered && (
+        <div className="rounded-lg border-2 border-red-600 bg-white p-3 text-sm text-stone-900">
+          <p className="font-bold text-red-700">Replacement delivery</p>
+          {order.issue.packOnly ? (
+            <>
+              <p>Hand over only:</p>
+              {order.issue.items.map((i) => <p key={i.productId} className="font-semibold">{i.name} × {i.qty}</p>)}
+              <p className="text-xs text-stone-600">The customer already has the rest.</p>
+            </>
+          ) : (
+            <p>Hand over the whole order.</p>
+          )}
+        </div>
+      )}
+
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
       {incoming && <IncomingPass orderId={order.orderId} fromName={incoming.fromName} atFloor={incoming.atFloor} reachedAt={incoming.handover?.at} />}
@@ -127,7 +148,9 @@ export default function OrderCard({ order, photos, me, colleagues, names, positi
         </p>
       )}
 
-      {delivered ? (
+      {doorShown && <DoorProblem order={order} me={me} />}
+
+      {reported || flagged ? null : delivered ? (
         order.deliveredAt && (
           <p className="text-xs text-stone-500">
             Delivered {new Date(order.deliveredAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}

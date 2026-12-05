@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createCashfreeOrder, getCashfreeMode, getCashfreeOrder, isOrderAlreadyExists, PaymentGatewayError, PaymentsNotConfiguredError } from '@/lib/cashfree';
 import { riderDelivery, syncOrderPayment } from '@/lib/payments';
 import { DEV_MODE } from '@/lib/dev-mode';
+import { doorBlock } from '@/lib/door';
 
 /** Long enough for any delivery run: an expired Cashfree order can't be reused for the same order id. */
 const PAYMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -26,6 +27,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if ('error' in found) return NextResponse.json({ error: found.error }, { status: found.status });
     const { order } = found;
     if (order.payments?.paymentStatus === 'paid') return NextResponse.json({ paid: true });
+    const blocked = doorBlock(order);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 409 });
     if (DEV_MODE) return NextResponse.json({ dev: true }); // no gateway: the screen shows a "mark paid" button
 
     const mode = getCashfreeMode(); // fails first if payments aren't configured

@@ -38,6 +38,18 @@ export type OrderStatus =
   | 'delivered'
   | 'failed_delivery';
 
+/** See HLBRStore's types: opened there with the report; `rev` goes up with every change. */
+export interface ParcelReturn {
+  what: 'parcel' | 'items';
+  holder: string;
+  via: string[];
+  startedAt: string;
+  rev: number;
+  reached?: { to: string; at: string; photoKey: string };
+  legs: { from: string; to: string; at: string; acceptedAt: string; photoKey?: string }[];
+  received?: { at: string; by: string; photoKey?: string };
+}
+
 // Mirrors the Order shape written by the HLBRStore storefront app (hlbr_store_orders).
 // Keep in sync with that repo's src/types/index.ts.
 export interface Order {
@@ -68,6 +80,9 @@ export interface Order {
     /** Set once paid. */
     paymentChannel?: PaymentChannel;
     paidAt?: string;
+    /** Cashfree's own id of the successful payment, and the bank's reference (for UPI, the number in the customer's app). Online payments only. */
+    cfPaymentId?: string;
+    bankReference?: string;
     /** employeeId of the coordinator who recorded a counter payment as paid. */
     paymentRecordedBy?: string;
   };
@@ -111,6 +126,17 @@ export interface Order {
   deliveryPasscode?: string;
   /** Passcode guesses used so far (owned by this app). */
   passcodeAttempts?: number;
+  /** This app: the customer has issues accepting an unpaid parcel, so they may report it. */
+  doorFlag?: { by: string; at: string };
+  /**
+   * The customer's problem report (written by HLBRStore). `atDoor`: made while the rider was there. State "replacing":
+   * the store is sending a replacement; `packOnly`: just the reported items, the customer has the rest.
+   */
+  issue?: { type: 'wrong' | 'missing' | 'damaged'; items: { productId: string; name: string; qty: number }[]; state: string; atDoor?: boolean; packOnly?: boolean };
+  /** Goods going back to the store (see lib/returns). */
+  parcelReturn?: ParcelReturn;
+  /** The first trip of an order sent out again with a replacement (written by HLBRStoreCoord): it is what the incentive counts. */
+  firstVisit?: { dispatchedAt?: string; arrivedAt?: string; arrivedBy?: string; assignedTo?: string; photoComplaint?: Order['photoComplaint'] };
   /** Set by this app when a rider completes the delivery. */
   deliveredAt?: string;
   deliveredBy?: string;

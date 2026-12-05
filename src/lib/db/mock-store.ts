@@ -199,6 +199,17 @@ export const mockStore = {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
+  listOrdersSince(storeId: string, since: string): Order[] {
+    return [...orders.values()].filter((o) => o.storeId === storeId && o.createdAt >= since);
+  },
+
+  saveReturn(orderId: string, rev: number, next: NonNullable<Order['parcelReturn']>): boolean {
+    const order = orders.get(orderId);
+    if (order?.parcelReturn?.rev !== rev || order.parcelReturn.received) return false;
+    orders.set(orderId, { ...order, parcelReturn: next });
+    return true;
+  },
+
   getOrder(orderId: string): Order | null {
     return orders.get(orderId) ?? null;
   },
@@ -254,11 +265,20 @@ export const mockStore = {
     return true;
   },
 
+  setDoorFlag(orderId: string, riderId: string, flagged: boolean): boolean {
+    const order = orders.get(orderId);
+    if (!order || order.status !== 'dispatched' || !order.arrivedAt || order.issue || (order.assignedTo && order.assignedTo !== riderId)) return false;
+    orders.set(orderId, { ...order, doorFlag: flagged ? { by: riderId, at: new Date().toISOString() } : undefined });
+    return true;
+  },
+
   markDelivered(orderId: string, riderId: string): boolean {
     const order = orders.get(orderId);
-    if (!order || order.status !== 'dispatched') return false;
+    if (!order || order.status !== 'dispatched' || order.issue?.state === 'replace') return false;
     orders.set(orderId, {
       ...order,
+      issue: order.issue?.state === 'replacing' ? { ...order.issue, state: 'replaced' } : order.issue,
+      doorFlag: undefined,
       status: 'delivered',
       passRequest: undefined,
       deliveredAt: new Date().toISOString(),
