@@ -115,7 +115,7 @@ export async function consumePasscodeAttempt(orderId: string): Promise<boolean> 
  * Marks an order paid at the door, once (false if it already is). `recordedBy` is the rider when they took the money
  * by hand; a payment confirmed by Cashfree has none. The invoice Lambda acts as soon as this is written.
  */
-export async function recordPayment(order: Order, channel: PaymentChannel, recordedBy?: string): Promise<boolean> {
+export async function recordPayment(order: Order, channel: PaymentChannel, recordedBy?: string, transaction?: Pick<NonNullable<Order['payments']>, 'cfPaymentId' | 'bankReference'>): Promise<boolean> {
   const payments: Order['payments'] = {
     ...order.payments,
     paymentStatus: 'paid',
@@ -125,6 +125,7 @@ export async function recordPayment(order: Order, channel: PaymentChannel, recor
     paymentChannel: channel,
     paidAt: new Date().toISOString(),
     ...(recordedBy ? { paymentRecordedBy: recordedBy } : {}),
+    ...transaction,
   };
   if (DEV_MODE) return mockStore.recordPayment(order.orderId, payments);
 

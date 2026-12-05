@@ -119,19 +119,33 @@ export function isOrderAlreadyExists(err: unknown): boolean {
   return err instanceof PaymentGatewayError && (err.httpStatus === 409 || err.code === 'order_already_exists');
 }
 
+/** What is kept about a successful payment: how it was paid, and the numbers that identify the transaction. */
+export interface PaidDetails {
+  channel: PaymentChannel;
+  cfPaymentId?: string;
+  bankReference?: string;
+}
+
+const transactionOf = (paid?: { cf_payment_id?: string | number; bank_reference?: string | null }) => ({
+  ...(paid?.cf_payment_id ? { cfPaymentId: String(paid.cf_payment_id) } : {}),
+  ...(paid?.bank_reference ? { bankReference: String(paid.bank_reference) } : {}),
+});
+
 /** How a paid Cashfree order was paid. A rider's QR is UPI, which is also assumed when this can't be read. */
-export async function getPaidChannel(orderId: string): Promise<PaymentChannel> {
+export async function getPaidDetails(orderId: string): Promise<PaidDetails> {
   try {
-    const payments = await cashfreeFetch<{ payment_status: string; payment_group?: string }[]>(
+    const payments = await cashfreeFetch<{ payment_status: string; payment_group?: string; cf_payment_id?: string | number; bank_reference?: string | null }[]>(
       `/orders/${encodeURIComponent(orderId)}/payments`,
       { method: 'GET' }
     );
-    const group = Array.isArray(payments) ? payments.find((p) => p.payment_status === 'SUCCESS')?.payment_group : undefined;
-    if (group === 'wallet') return 'wallet';
-    if (group === 'credit_card' || group === 'debit_card' || group === 'prepaid_card') return 'card';
-    return 'upi';
-  } catch {
-    return 'upi';
+    const paid = Array.isArray(payments) ? payments.find((p) => p.payment_status === 'SUCCESS') : undefined;
+    const group = paid?.payment_group;
+    if (group === 'wallet') return { channel: 'wallet', ...transactionOf(paid) };
+    if (group === 'credit_card' || group === 'debit_card' || group === 'prepaid_card') return { channel: 'card', ...transactionOf(paid) };
+    return { channel: 'upi', ...transactionOf(paid) };
+  } catch (err) {
+    console.error('Could not read the Cashfree payment', orderId, err);
+    return { channel: 'upi' };
   }
 }
 

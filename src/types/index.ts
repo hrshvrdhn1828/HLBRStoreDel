@@ -68,6 +68,9 @@ export interface Order {
     /** Set once paid. */
     paymentChannel?: PaymentChannel;
     paidAt?: string;
+    /** Cashfree's own id of the successful payment, and the bank's reference (for UPI, the number in the customer's app). Online payments only. */
+    cfPaymentId?: string;
+    bankReference?: string;
     /** employeeId of the coordinator who recorded a counter payment as paid. */
     paymentRecordedBy?: string;
   };
