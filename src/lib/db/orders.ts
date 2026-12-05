@@ -168,7 +168,29 @@ export async function markArrived(order: Order, riderId: string, photoKey: strin
   }
 }
 
-/** Moves a dispatched order to delivered. Returns false if it was no longer dispatched. */
+/** Sets or clears "the customer has issues accepting", while this executive is there and no report has been sent. */
+export async function setDoorFlag(orderId: string, riderId: string, flagged: boolean): Promise<boolean> {
+  if (DEV_MODE) return mockStore.setDoorFlag(orderId, riderId, flagged);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLES.ORDERS,
+        Key: { orderId },
+        UpdateExpression: flagged ? 'SET doorFlag = :flag' : 'REMOVE doorFlag',
+        ConditionExpression:
+          '#status = :dispatched AND attribute_exists(arrivedAt) AND (attribute_not_exists(assignedTo) OR assignedTo = :by) AND attribute_not_exists(#issue)',
+        ExpressionAttributeNames: { '#status': 'status', '#issue': 'issue' },
+        ExpressionAttributeValues: { ':dispatched': 'dispatched', ':by': riderId, ...(flagged ? { ':flag': { by: riderId, at: new Date().toISOString() } } : {}) },
+      })
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/** Moves a dispatched order to delivered. Returns false if it was no longer dispatched, or a parcel problem arrived. */
 export async function markDelivered(orderId: string, riderId: string): Promise<boolean> {
   if (DEV_MODE) return mockStore.markDelivered(orderId, riderId);
 
@@ -177,10 +199,12 @@ export async function markDelivered(orderId: string, riderId: string): Promise<b
       new UpdateCommand({
         TableName: TABLES.ORDERS,
         Key: { orderId },
-        UpdateExpression: 'SET #status = :delivered, deliveredAt = :at, deliveredBy = :by REMOVE passRequest',
-        ConditionExpression: '#status = :dispatched',
-        ExpressionAttributeNames: { '#status': 'status' },
+        UpdateExpression: 'SET #status = :delivered, deliveredAt = :at, deliveredBy = :by REMOVE passRequest, doorFlag',
+        // Not if the customer reported a parcel problem as the passcode was being entered.
+        ConditionExpression: '#status = :dispatched AND (attribute_not_exists(#issue) OR #issue.#state <> :replace)',
+        ExpressionAttributeNames: { '#status': 'status', '#issue': 'issue', '#state': 'state' },
         ExpressionAttributeValues: {
+          ':replace': 'replace',
           ':delivered': 'delivered',
           ':dispatched': 'dispatched',
           ':at': new Date().toISOString(),

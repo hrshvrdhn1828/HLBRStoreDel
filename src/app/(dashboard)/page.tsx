@@ -13,6 +13,7 @@ import { executiveNames, listColleagues } from '@/lib/db/team';
 import { getExecutiveRow } from '@/lib/db/availability';
 import { istTime, lunchNote, plannedToday, startedLunch } from '@/lib/availability';
 import { photosEnabled } from '@/lib/s3';
+import { doorOn } from '@/lib/doorOn';
 import type { OrderStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -97,7 +98,7 @@ export default async function DashboardPage({
           {orders.map((order, i) => (
             <Fragment key={order.orderId}>
               {i > 0 && <hr aria-hidden className="border-t-4 border-dashed border-stone-400" />}
-              <OrderCard order={order} position={i} photos={photosEnabled()} me={rider.employeeId} colleagues={colleagues} names={names} />
+              <OrderCard order={order} position={i} photos={photosEnabled()} door={doorOn()} me={rider.employeeId} colleagues={colleagues} names={names} />
             </Fragment>
           ))}
         </div>

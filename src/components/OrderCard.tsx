@@ -8,6 +8,8 @@ import type { Colleague } from '@/lib/db/team';
 import PassLines from '@/components/PassLines';
 import { formatDuration } from '@/lib/duration';
 import { passLegs } from '@/lib/passes';
+import DoorProblem from '@/components/DoorProblem';
+import { canFlag, openDoorIssue } from '@/lib/door';
 import { ORDER_STATUS_LABELS } from '@/lib/orderStatus';
 import type { RiderOrder } from '@/types';
 
@@ -17,7 +19,7 @@ const TONES = [
   { card: 'border-amber-500 bg-amber-50', head: 'border-amber-500 bg-amber-200' },
 ];
 
-export default function OrderCard({ order, photos, me, colleagues, names, position }: { order: RiderOrder; photos: boolean; me: string; colleagues: Colleague[]; names: Record<string, string>; position: number }) {
+export default function OrderCard({ order, photos, door, me, colleagues, names, position }: { order: RiderOrder; photos: boolean; door: boolean; me: string; colleagues: Colleague[]; names: Record<string, string>; position: number }) {
   const tone = TONES[position % TONES.length];
   const delivered = order.status === 'delivered';
   const running = order.status === 'dispatched';
@@ -34,6 +36,10 @@ export default function OrderCard({ order, photos, me, colleagues, names, positi
   const needsPhoto = running && !incoming && !handingOver && photos && !order.arrivedAt;
   const complaint = order.photoComplaint;
   const paid = order.payments?.paymentStatus === 'paid';
+  // A problem at the door replaces payment and passcode until it is settled.
+  const reported = running && Boolean(openDoorIssue(order));
+  const flagged = running && Boolean(order.doorFlag) && !paid && !order.issue;
+  const doorShown = running && !incoming && (reported || flagged || (door && canFlag(order)));
   // A passed order shows its total inside the breakdown, with each executive's part.
   const passed = passLegs(order.passes, order.dispatchedAt).length > 0;
 
@@ -127,7 +133,9 @@ export default function OrderCard({ order, photos, me, colleagues, names, positi
         </p>
       )}
 
-      {delivered ? (
+      {doorShown && <DoorProblem order={order} />}
+
+      {reported || flagged ? null : delivered ? (
         order.deliveredAt && (
           <p className="text-xs text-stone-500">
             Delivered {new Date(order.deliveredAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}

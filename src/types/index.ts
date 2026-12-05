@@ -114,6 +114,10 @@ export interface Order {
   deliveryPasscode?: string;
   /** Passcode guesses used so far (owned by this app). */
   passcodeAttempts?: number;
+  /** This app: the customer has issues accepting an unpaid parcel, so they may report it. */
+  doorFlag?: { by: string; at: string };
+  /** The customer's problem report (written by HLBRStore). `atDoor`: made while the rider was there. */
+  issue?: { type: 'wrong' | 'missing' | 'damaged'; items: { productId: string; name: string; qty: number }[]; state: string; atDoor?: boolean };
   /** Set by this app when a rider completes the delivery. */
   deliveredAt?: string;
   deliveredBy?: string;

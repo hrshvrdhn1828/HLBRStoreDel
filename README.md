@@ -134,3 +134,7 @@ SperdyWalkin now takes payment through Cashfree before an order becomes `placed`
 ## New status `preparing_order`
 
 `OrderStatus` also has `preparing_order` ("Preparing Order"), between `order_confirmed` and `packed`. Behaviour here is unchanged: only `dispatched` -> `delivered` is allowed.
+
+## A problem at the door
+
+With `ORDER_ISSUES=on` (the same as the storefront), an arrived, unpaid order has "Customer Has Issues in Accepting". It lets the customer report from their phone and withholds payment and passcode; "Customer will accept after all" undoes it until they have reported. A paid customer reports without it. While a report is open the card says what to bring back, and no payment or passcode is taken.

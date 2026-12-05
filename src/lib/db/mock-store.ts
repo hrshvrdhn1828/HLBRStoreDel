@@ -254,11 +254,19 @@ export const mockStore = {
     return true;
   },
 
+  setDoorFlag(orderId: string, riderId: string, flagged: boolean): boolean {
+    const order = orders.get(orderId);
+    if (!order || order.status !== 'dispatched' || !order.arrivedAt || order.issue || (order.assignedTo && order.assignedTo !== riderId)) return false;
+    orders.set(orderId, { ...order, doorFlag: flagged ? { by: riderId, at: new Date().toISOString() } : undefined });
+    return true;
+  },
+
   markDelivered(orderId: string, riderId: string): boolean {
     const order = orders.get(orderId);
-    if (!order || order.status !== 'dispatched') return false;
+    if (!order || order.status !== 'dispatched' || order.issue?.state === 'replace') return false;
     orders.set(orderId, {
       ...order,
+      doorFlag: undefined,
       status: 'delivered',
       passRequest: undefined,
       deliveredAt: new Date().toISOString(),
