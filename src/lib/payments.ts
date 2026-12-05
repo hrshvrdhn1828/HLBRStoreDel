@@ -1,4 +1,4 @@
-import { getCashfreeOrder, getPaidChannel, isCashfreeConfigured } from '@/lib/cashfree';
+import { getCashfreeOrder, getPaidDetails, isCashfreeConfigured } from '@/lib/cashfree';
 import { getOrder, recordPayment } from '@/lib/db/orders';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { getCurrentRider } from '@/lib/auth/rider';
@@ -27,7 +27,8 @@ export async function syncOrderPayment(orderId: string): Promise<Order | null> {
     console.error('Cashfree amount mismatch', orderId, cf.order_amount, order.orderTotal);
     return order;
   }
-  await recordPayment(order, await getPaidChannel(orderId));
+  const { channel, ...transaction } = await getPaidDetails(orderId);
+  await recordPayment(order, channel, undefined, transaction);
   return getOrder(orderId);
 }
 
