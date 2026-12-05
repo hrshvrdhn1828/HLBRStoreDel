@@ -12,7 +12,7 @@ export const openDoorIssue = (order: Pick<Order, 'issue'>) => (order.issue?.atDo
 /** Why no money or passcode may be taken for this order now, or null. */
 export function doorBlock(order: Door): string | null {
   if (openDoorIssue(order)) return 'The customer has reported a problem with this parcel. Wait for the store.';
-  if (order.doorFlag && order.payments?.paymentStatus !== 'paid') return 'You marked a problem with this parcel. If the customer will accept it after all, say so first.';
+  if (order.doorFlag && order.payments?.paymentStatus !== 'paid') return 'You marked a problem with this parcel. If there is no issue, tap “No issue: continue delivery” first.';
   return null;
 }
 

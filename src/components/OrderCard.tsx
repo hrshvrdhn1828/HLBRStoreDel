@@ -101,6 +101,21 @@ export default function OrderCard({ order, photos, door, me, colleagues, names, 
         </p>
       )}
 
+      {order.issue?.state === 'replacing' && !delivered && (
+        <div className="rounded-lg border-2 border-red-600 bg-white p-3 text-sm text-stone-900">
+          <p className="font-bold text-red-700">Replacement delivery</p>
+          {order.issue.packOnly ? (
+            <>
+              <p>Hand over only:</p>
+              {order.issue.items.map((i) => <p key={i.productId} className="font-semibold">{i.name} × {i.qty}</p>)}
+              <p className="text-xs text-stone-600">The customer already has the rest.</p>
+            </>
+          ) : (
+            <p>Hand over the whole order.</p>
+          )}
+        </div>
+      )}
+
       <PaymentInfo payments={order.payments} amount={order.orderTotal} />
 
       {incoming && <IncomingPass orderId={order.orderId} fromName={incoming.fromName} atFloor={incoming.atFloor} reachedAt={incoming.handover?.at} />}
@@ -133,7 +148,7 @@ export default function OrderCard({ order, photos, door, me, colleagues, names, 
         </p>
       )}
 
-      {doorShown && <DoorProblem order={order} />}
+      {doorShown && <DoorProblem order={order} me={me} />}
 
       {reported || flagged ? null : delivered ? (
         order.deliveredAt && (

@@ -27,7 +27,7 @@ export default function ArrivalPhoto({
   hint = 'Show part of the delivery address in the photo. Then call the customer.',
 }: {
   orderId: string;
-  step?: 'arrival' | 'handover';
+  step?: 'arrival' | 'handover' | 'return-photo';
   label?: string;
   hint?: string;
 }) {

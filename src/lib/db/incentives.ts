@@ -11,7 +11,7 @@ export async function listIncentiveDays(employeeId: string, month: string): Prom
   if (DEV_MODE) {
     // Dev mode has no table or Lambda: the same rules run over the mock orders.
     const storeId = mockStore.getRider(employeeId)?.storeId ?? '';
-    return computeDays(storeId, mockStore.listOrdersByStatus(storeId, ['delivered']), incentiveAfter())
+    return computeDays(storeId, mockStore.listOrdersSince(storeId, ''), incentiveAfter())
       .filter((r) => r.employeeId === employeeId && r.date.startsWith(month))
       .sort((a, b) => a.date.localeCompare(b.date));
   }

@@ -199,6 +199,17 @@ export const mockStore = {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
+  listOrdersSince(storeId: string, since: string): Order[] {
+    return [...orders.values()].filter((o) => o.storeId === storeId && o.createdAt >= since);
+  },
+
+  saveReturn(orderId: string, rev: number, next: NonNullable<Order['parcelReturn']>): boolean {
+    const order = orders.get(orderId);
+    if (order?.parcelReturn?.rev !== rev || order.parcelReturn.received) return false;
+    orders.set(orderId, { ...order, parcelReturn: next });
+    return true;
+  },
+
   getOrder(orderId: string): Order | null {
     return orders.get(orderId) ?? null;
   },
@@ -266,6 +277,7 @@ export const mockStore = {
     if (!order || order.status !== 'dispatched' || order.issue?.state === 'replace') return false;
     orders.set(orderId, {
       ...order,
+      issue: order.issue?.state === 'replacing' ? { ...order.issue, state: 'replaced' } : order.issue,
       doorFlag: undefined,
       status: 'delivered',
       passRequest: undefined,

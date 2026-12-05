@@ -32,7 +32,7 @@ export async function POST(_request: NextRequest, { params }: Params) {
   return change((await params).id, true);
 }
 
-/** The customer will accept after all: only while they haven't sent a report. */
+/** "No issue: continue delivery": only while the customer hasn't sent a report. */
 export async function DELETE(_request: NextRequest, { params }: Params) {
   return change((await params).id, false);
 }

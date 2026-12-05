@@ -137,4 +137,8 @@ SperdyWalkin now takes payment through Cashfree before an order becomes `placed`
 
 ## A problem at the door
 
-With `ORDER_ISSUES=on` (the same as the storefront), an arrived, unpaid order has "Customer Has Issues in Accepting". It lets the customer report from their phone and withholds payment and passcode; "Customer will accept after all" undoes it until they have reported. A paid customer reports without it. While a report is open the card says what to bring back, and no payment or passcode is taken.
+With `ORDER_ISSUES=on` (the same as the storefront), an arrived, unpaid order has "Customer Has Issues in Accepting". It lets the customer report from their phone and withholds payment and passcode; "No issue: continue delivery" undoes it until they have reported. A paid customer reports without it. While a report is open the card says what to bring back, and no payment or passcode is taken.
+
+**Return to store and replacement.** A report from the door opens `parcelReturn` (the whole parcel, or just the reported items). It shows at the top of the holder's list and goes down the executives who brought it up: the holder takes a floor photo on the meeting floor (the highest floor of the one taking over), who accepts; anyone at lunch is skipped; the last one takes it to the store, where the manager marks it received. The replacement comes back as an ordinary dispatch marked "Replacement delivery"; entering the passcode completes the report.
+
+**Incentive.** The first visit counts as the delivery, with its own time; replacement trips and returns are not counted. `lib/incentive-rules/compute.mjs` must stay identical to HLBRStoreAdmin's Lambda.
