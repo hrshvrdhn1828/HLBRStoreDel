@@ -19,3 +19,7 @@ test('no money or passcode while flagged or reported; a payment that came in any
   assert.ok(doorBlock({ ...out, payments: { paymentStatus: 'paid' }, issue: report }));
   assert.equal(doorBlock({ ...out, issue: { ...report, state: 'cancelled' } }), null);
 });
+
+test('the replacement trip pays and delivers like any other', () => {
+  assert.equal(doorBlock({ ...out, issue: { ...report, state: 'replacing' } }), null);
+});

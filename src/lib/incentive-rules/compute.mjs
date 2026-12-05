@@ -44,7 +44,17 @@ export function amountFor(deliveries, averageSeconds, after = DEFAULT_AFTER) {
   return SLABS.find((s) => averageSeconds <= s.upToSeconds).amount;
 }
 
-const isTimed = (o) => o.status === 'delivered' && o.dispatchedAt && o.arrivedAt && o.fulfillmentType !== 'pickup';
+/**
+ * The trip of an order that counts, or null. A problem at the door counts as a delivery by the first visit: once an order
+ * has been sent out again with a replacement, its `firstVisit` is counted and the second trip is not.
+ */
+export function visitOf(order) {
+  if (order.fulfillmentType === 'pickup') return null;
+  const visit = order.firstVisit ?? (order.status === 'delivered' || order.issue?.atDoor ? order : null);
+  if (!visit?.dispatchedAt || !visit.arrivedAt) return null;
+  const { dispatchedAt, arrivedAt, arrivedBy, assignedTo, photoComplaint } = visit;
+  return { ...order, dispatchedAt, arrivedAt, arrivedBy, assignedTo, photoComplaint };
+}
 
 /** The stretches of one delivered order, one per delivery boy who carried it. */
 export function legsOf(order) {
@@ -80,7 +90,7 @@ const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / va
  * (employeeId "STORE#<storeId>": the average time customers waited, dispatch to arrival).
  */
 export function computeDays(storeId, orders, after = DEFAULT_AFTER) {
-  const timed = orders.filter(isTimed);
+  const timed = orders.map(visitOf).filter(Boolean);
 
   const byRider = new Map();
   for (const leg of timed.flatMap(legsOf)) byRider.set(leg.employeeId, [...(byRider.get(leg.employeeId) ?? []), leg]);

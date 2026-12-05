@@ -88,7 +88,7 @@ export async function POST(
       return NextResponse.json({ error: 'Incorrect passcode', attemptsLeft }, { status: 401 });
     }
 
-    if (!(await markDelivered(id, rider.employeeId))) {
+    if (!(await markDelivered(id, rider.employeeId, order.issue?.state === 'replacing'))) {
       return NextResponse.json({ error: 'Order is no longer out for delivery' }, { status: 409 });
     }
     return NextResponse.json({ ok: true });
