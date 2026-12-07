@@ -60,6 +60,7 @@ export function IncomingPass({ orderId, fromName, atFloor, reachedAt }: { orderI
 export function PassOrder({ order, colleagues, photos }: { order: RiderOrder; colleagues: Colleague[]; photos: boolean }) {
   const { send, busy, error } = usePass(order.orderId);
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const covering = colleagues.find((c) => !c.lunch && c.floors.includes(order.floor));
   const [chosen, setChosen] = useState('');
   const to = chosen || covering?.employeeId || '';
@@ -86,7 +87,22 @@ export function PassOrder({ order, colleagues, photos }: { order: RiderOrder; co
             />
           )
         )}
-        <button type="button" onClick={() => void send('cancel')} disabled={busy} className={`w-fit ${plain}`}>Cancel pass</button>
+        {confirming ? (
+          <div className="flex flex-col gap-2 rounded-md border border-red-200 bg-white p-3">
+            <p className="text-sm font-semibold text-stone-800">
+              Cancel the pass to {asked.toName}?
+              {handover ? ' You are already on their floor, so the order stays with you and your time starts again.' : ' The order stays with you.'}
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => void send('cancel')} disabled={busy} className="flex-1 rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                {busy ? 'Cancelling…' : 'Yes, cancel pass'}
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={`flex-1 ${plain}`}>No, keep it</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirming(true)} className={`w-fit ${plain}`}>Cancel pass</button>
+        )}
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>
     );
