@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { safeMessage } from '@/lib/userError';
 
 const SDK_URL = 'https://sdk.cashfree.com/js/v3/cashfree.js';
 /** If the QR hasn't appeared by now, offer the other ways to pay. */
@@ -83,16 +84,19 @@ export default function CashfreeUpiQr({
             .pay({ paymentMethod: qr, paymentSessionId: sessionId, redirect: 'if_required' })
             .then((result) => {
               if (cancelled) return;
-              if (result?.error) fail(result.error.message || 'The payment did not go through');
+              if (result?.error) {
+                console.error('Cashfree reported an error', result.error);
+                fail('The payment did not go through');
+              }
               else callbacks.current.onFinished();
             })
-            .catch((err) => fail(err instanceof Error ? err.message : 'The payment could not be started'));
+            .catch((err) => fail(safeMessage(err)));
         });
         qr.mount(holder.current);
       })
       .catch((err) => {
         clearTimeout(timer);
-        fail(err instanceof Error ? err.message : 'Could not load Cashfree');
+        fail(safeMessage(err));
       });
 
     return () => {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ISSUE_LABELS } from '@/lib/door';
 import type { RiderOrder } from '@/types';
+import { safeMessage } from '@/lib/userError';
 
 /** The rider's side of a problem at the door: the button, waiting for the customer, and what they reported. */
 export default function DoorProblem({ order, me }: { order: RiderOrder; me: string }) {
@@ -22,7 +23,7 @@ export default function DoorProblem({ order, me }: { order: RiderOrder; me: stri
       if (!res.ok) throw new Error(data.error || 'Could not save. Try again.');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save. Try again.');
+      setError(safeMessage(err));
     } finally {
       setBusy(false);
     }
