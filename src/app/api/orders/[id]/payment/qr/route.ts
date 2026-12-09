@@ -64,15 +64,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ sessionId, mode });
   } catch (err) {
     console.error('Starting the UPI QR payment failed', err);
-    // Outside production, say why, so setup problems are visible on the phone.
-    const reason =
-      process.env.CASHFREE_ENV?.trim() !== 'production'
-        ? err instanceof PaymentsNotConfiguredError
-          ? err.message
-          : err instanceof PaymentGatewayError
-            ? err.detail
-            : undefined
-        : undefined;
-    return NextResponse.json({ error: `Could not make the QR${reason ? `: ${reason}` : ''}` }, { status: 502 });
+    // The reason stays in the log; the person is only told it did not work.
+    return NextResponse.json({ error: 'Could not make the QR' }, { status: 502 });
   }
 }

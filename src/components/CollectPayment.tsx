@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import CashfreeUpiQr from '@/components/CashfreeUpiQr';
+import { safeMessage } from '@/lib/userError';
 
 const POLL_MS = 3000;
 
@@ -38,7 +39,7 @@ export default function CollectPayment({ orderId, amount }: { orderId: string; a
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setError(safeMessage(err));
       router.refresh(); // e.g. it turned out to be paid already
     } finally {
       setBusy(false);

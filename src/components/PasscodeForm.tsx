@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PASSCODE_LENGTH } from '@/lib/constants';
+import { safeMessage } from '@/lib/userError';
 
 export default function PasscodeForm({ orderId }: { orderId: string }) {
   const router = useRouter();
@@ -27,7 +28,7 @@ export default function PasscodeForm({ orderId }: { orderId: string }) {
       }
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setError(safeMessage(err));
       setPasscode('');
     } finally {
       setSubmitting(false);

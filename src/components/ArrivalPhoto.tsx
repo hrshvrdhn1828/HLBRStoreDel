@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { safeMessage } from '@/lib/userError';
 
 const MAX_SIDE = 1280;
 
@@ -47,7 +48,7 @@ export default function ArrivalPhoto({
       if (!res.ok) throw new Error(data.error || 'Could not upload the photo');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setError(safeMessage(err));
     } finally {
       setBusy(false);
       if (input.current) input.current.value = '';

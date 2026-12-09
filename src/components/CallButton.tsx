@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { safeMessage } from '@/lib/userError';
 
 /** How long the button rests after a call is placed (the server also refuses calls closer together than this). */
 const REST_MS = 30_000;
@@ -20,7 +21,7 @@ export default function CallButton({ orderId, label }: { orderId: string; label:
       setState('placed');
       setTimeout(() => setState('idle'), REST_MS);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setError(safeMessage(err));
       setState('idle');
     }
   }

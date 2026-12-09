@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ArrivalPhoto from '@/components/ArrivalPhoto';
 import type { RiderOrder } from '@/types';
+import { safeMessage } from '@/lib/userError';
 
 export interface ReturnView {
   order: RiderOrder;
@@ -34,7 +35,7 @@ export default function ReturnCard({ view, photos }: { view: ReturnView; photos:
       if (!res.ok) throw new Error(data.error || 'Could not save. Try again.');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save. Try again.');
+      setError(safeMessage(err));
     } finally {
       setBusy(false);
     }
