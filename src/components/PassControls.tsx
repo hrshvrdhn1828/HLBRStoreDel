@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Colleague } from '@/lib/db/team';
 import ArrivalPhoto from '@/components/ArrivalPhoto';
 import type { RiderOrder } from '@/types';
+import { safeMessage } from '@/lib/userError';
 
 function usePass(orderId: string) {
   const router = useRouter();
@@ -19,7 +20,7 @@ function usePass(orderId: string) {
       if (!res.ok) throw new Error(data.error || 'Request failed');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setError(safeMessage(err));
     } finally {
       setBusy(false);
     }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { safeMessage } from '@/lib/userError';
 
 /** The rider's lunch switch. It works only in the time the store manager set for today. */
 export default function LunchButton({ started, note, planned, holding }: { started: boolean; note: string | null; planned: { from: string; to: string; over: boolean } | null; holding: boolean }) {
@@ -18,7 +19,7 @@ export default function LunchButton({ started, note, planned, holding }: { start
       if (!res.ok) throw new Error(data.error || 'Request failed');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setError(safeMessage(err));
     } finally {
       setBusy(false);
     }

@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { safeMessage } from '@/lib/userError';
 
 export default function LoginPage() {
   return (
@@ -47,7 +48,7 @@ function LoginForm() {
       router.push(next);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
+      setError(safeMessage(err));
     } finally {
       setSubmitting(false);
     }
