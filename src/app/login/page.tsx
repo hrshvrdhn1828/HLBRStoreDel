@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useState } from 'react';
+import PasswordInput from '@/components/PasswordInput';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { safeMessage } from '@/lib/userError';
 
@@ -68,15 +69,13 @@ function LoginForm() {
                 type="text"
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
-                placeholder="e.g. HLBR-STORE-DEL-1"
                 autoComplete="username"
                 className="rounded-md border border-stone-200 px-3 py-2 focus:border-grass-400 focus:outline-none"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-stone-700">Password</span>
-              <input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
