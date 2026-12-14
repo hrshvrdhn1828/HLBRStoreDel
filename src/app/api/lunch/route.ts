@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentRider } from '@/lib/auth/rider';
 import { listOrdersByStatus } from '@/lib/db/orders';
-import { lunchNote, startedLunch } from '@/lib/availability';
+import { atLunchTime, startedLunch } from '@/lib/availability';
 import { endLunch, getExecutiveRow, startLunch } from '@/lib/db/availability';
 
 const refuse = (error: string, status = 409) => NextResponse.json({ error }, { status });
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
 
     // Read before looking at the orders: an order given in between makes startLunch refuse.
     const mine = await getExecutiveRow(rider.employeeId);
-    if (!lunchNote(mine)) return refuse('You can start lunch only in the time set by your store manager.');
+    if (!atLunchTime(mine)) return refuse('You can start lunch only in the time set by your store manager.');
     if (startedLunch(mine)) return refuse('Your lunch has already started.');
     const orders = await listOrdersByStatus(rider.storeId, ['preparing_order', 'packed', 'dispatched']);
     if (orders.some((o) => o.assignedTo === rider.employeeId)) return refuse('You have an order assigned. Finish or pass it before starting lunch.');

@@ -25,10 +25,14 @@ export interface Availability {
   leaveFrom?: string;
   leaveTo?: string;
   coveredBy?: string;
+  /** When they switched themselves on in HLBRStoreDel; gone when they switch off. Counts for that day only. */
+  onDutySince?: string;
+  /** Worked out when read, never stored: not switched on, while DUTY_CHECK is on. */
+  offDuty?: boolean;
 }
 
 /** The fields above, as read from a row (never written by these apps, so IAM's write list stays LUNCH_FIELDS). */
-export const COVER_FIELDS = ['substitute', 'coverFor', 'coverFrom', 'coverTo', 'leaveFrom', 'leaveTo', 'coveredBy'] as const;
+export const COVER_FIELDS = ['substitute', 'coverFor', 'coverFrom', 'coverTo', 'leaveFrom', 'leaveTo', 'coveredBy', 'onDutySince'] as const;
 
 const timeZone = 'Asia/Kolkata';
 export const istDate = (at: Date) => at.toLocaleDateString('en-CA', { timeZone });
@@ -73,17 +77,32 @@ export function plannedToday(a: Availability | undefined, now = new Date()): { f
   return a?.plannedDate === istDate(now) && a.plannedFrom && a.plannedTo ? { from: a.plannedFrom, to: a.plannedTo } : null;
 }
 
-/** Why they can't be given an order now ("at lunch until 14:00"), or null if they can: true all through the manager's time. */
-export function lunchNote(a: Availability | undefined, now = new Date()): string | null {
-  if (onLeave(a, now)) return `on leave until ${new Date(`${a!.leaveTo}T00:00:00+05:30`).toLocaleDateString('en-IN', { timeZone, day: 'numeric', month: 'short' })}`;
+/**
+ * Whether they are switched on: since today (India), and since the store manager last switched the Live Terminal off
+ * (`terminalOffAt` on the store's row), which switches everyone off.
+ */
+export function isOnDuty(a: Pick<Availability, 'onDutySince'> | undefined, terminalOffAt?: string, now = new Date()): boolean {
+  const since = a?.onDutySince;
+  return Boolean(since && istDate(new Date(since)) === istDate(now) && !(terminalOffAt && since <= terminalOffAt));
+}
+
+/** Whether the manager's lunch time for today is running. */
+export function atLunchTime(a: Availability | undefined, now = new Date()): boolean {
   const planned = plannedToday(a, now);
   const time = istTime(now);
-  return planned && time >= planned.from && time < planned.to ? `at lunch until ${planned.to}` : null;
+  return Boolean(planned && time >= planned.from && time < planned.to);
+}
+
+/** Why they can't be given an order now ("at lunch until 14:00"), or null if they can. */
+export function lunchNote(a: Availability | undefined, now = new Date()): string | null {
+  if (onLeave(a, now)) return `on leave until ${new Date(`${a!.leaveTo}T00:00:00+05:30`).toLocaleDateString('en-IN', { timeZone, day: 'numeric', month: 'short' })}`;
+  if (a?.offDuty) return 'off duty';
+  return atLunchTime(a, now) ? `at lunch until ${a!.plannedTo}` : null;
 }
 
 /** Whether they have started the lunch that is running now. */
 export function startedLunch(a: Availability | undefined, now = new Date()): boolean {
-  if (!a?.lunchSince || onLeave(a, now) || !lunchNote(a, now)) return false;
+  if (!a?.lunchSince || onLeave(a, now) || !atLunchTime(a, now)) return false;
   return a.lunchSince >= new Date(`${a.plannedDate}T${a.plannedFrom}:00+05:30`).toISOString();
 }
 
