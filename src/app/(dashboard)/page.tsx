@@ -13,7 +13,7 @@ import LunchButton from '@/components/LunchButton';
 import { getAllotment } from '@/lib/db/floors';
 import { executiveNames, listColleagues } from '@/lib/db/team';
 import { getExecutiveRow } from '@/lib/db/availability';
-import { istTime, lunchNote, plannedToday, startedLunch } from '@/lib/availability';
+import { isWorking, istTime, lunchNote, plannedToday, startedLunch } from '@/lib/availability';
 import { photosEnabled } from '@/lib/s3';
 import { doorOn } from '@/lib/doorOn';
 import type { OrderStatus } from '@/types';
@@ -80,13 +80,24 @@ export default async function DashboardPage({
 
   return (
     <div className="flex flex-col gap-4">
+      {!isWorking(rider) && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+          Your cover has ended. Finish what you are holding; no new orders will come.
+        </p>
+      )}
       <p className="rounded-lg border border-grass-200 bg-grass-50 px-3 py-2 text-sm text-stone-700">
         <b>Your floors today:</b> {floors.length ? floors.join(', ') : 'not allotted yet'}
       </p>
 
       {run && <IncentiveProgress run={run} after={incentiveAfter()} />}
 
-      {mine && (
+      {mine?.row?.offDuty && (
+        <Link href="/availability" className="rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+          You are off duty, so no new orders will come. Tap here to switch on Availability.
+        </Link>
+      )}
+
+      {mine && !mine.row?.offDuty && (
         <LunchButton
           started={startedLunch(mine.row)}
           note={lunchNote(mine.row)}

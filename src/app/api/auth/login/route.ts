@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRider } from '@/lib/db/riders';
-import { isWorking } from '@/lib/availability';
+import { mayUseApp } from '@/lib/auth/access';
 import { verifyPassword } from '@/lib/auth/password';
 import { createSessionToken, setSessionCookie } from '@/lib/auth/session';
 
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Told only after the password matched.
-    if (!isWorking(rider)) {
+    if (!(await mayUseApp(rider))) {
       return NextResponse.json({ error: 'You are not covering anyone today. Ask the central coordinator.' }, { status: 403 });
     }
 
