@@ -3,7 +3,9 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { ddb, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { mockStore } from '@/lib/db/mock-store';
-import { COVER_FIELDS, istDate, istTime, LUNCH_FIELDS, notOnStartedLunch, type Availability } from '@/lib/availability';
+import { dutyCheckOn } from '@/lib/dutyCheckOn';
+import { getTerminalOffAt } from '@/lib/db/terminal';
+import { COVER_FIELDS, isOnDuty, istDate, istTime, LUNCH_FIELDS, notOnStartedLunch, type Availability } from '@/lib/availability';
 
 // Lunch breaks live on the executive's own row. Reads name only what is needed (never the password hash), and writes
 // touch only the lunch fields, on rows that already exist.
@@ -20,8 +22,14 @@ const devRows = ((globalThis as unknown as { __delAvailability?: Map<string, Par
 
 export type ExecutiveRow = Availability & { name: string };
 
-/** One executive's name, store and lunch fields; undefined if there is no such account. */
+/** One executive's name, store and availability fields; undefined if there is no such account. */
 export async function getExecutiveRow(employeeId: string): Promise<ExecutiveRow | undefined> {
+  const row = await readRow(employeeId);
+  if (!row || !dutyCheckOn()) return row;
+  return { ...row, offDuty: !isOnDuty(row, await getTerminalOffAt(row.storeId)) };
+}
+
+async function readRow(employeeId: string): Promise<ExecutiveRow | undefined> {
   if (DEV_MODE) {
     const rider = mockStore.getRider(employeeId);
     return rider ? { ...devRows.get(employeeId), employeeId, storeId: rider.storeId, name: rider.name } : undefined;
@@ -35,6 +43,23 @@ export async function getExecutiveRow(employeeId: string): Promise<ExecutiveRow 
     })
   );
   return res.Item as ExecutiveRow | undefined;
+}
+
+/** Switches the executive on or off for new orders. */
+export async function setOnDuty(employeeId: string, on: boolean): Promise<void> {
+  const now = new Date().toISOString();
+  if (DEV_MODE) {
+    const { onDutySince: _o, ...row } = devRows.get(employeeId) ?? {};
+    devRows.set(employeeId, on ? { ...row, onDutySince: now } : row);
+    return;
+  }
+  await ddb.send(
+    new UpdateCommand({
+      ...key(employeeId),
+      ConditionExpression: EXISTS,
+      ...(on ? { UpdateExpression: 'SET onDutySince = :now', ExpressionAttributeValues: { ':now': now } } : { UpdateExpression: 'REMOVE onDutySince' }),
+    })
+  );
 }
 
 /** The part of a transaction that gives an executive an order: fails if they have started a lunch. Same as in Coord. */

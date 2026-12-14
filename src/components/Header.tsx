@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-export default function Header({ name, role }: { name: string; role: string }) {
+export default function Header({ name, role, availability }: { name: string; role: string; availability: boolean }) {
   const router = useRouter();
 
   async function handleLogout() {
@@ -19,6 +19,7 @@ export default function Header({ name, role }: { name: string; role: string }) {
         <nav className="ml-auto mr-3 flex gap-3 text-sm font-semibold text-stone-600">
           <Link href="/" className="hover:text-grass-700">Orders</Link>
           <Link href="/earnings" className="hover:text-grass-700">Earnings</Link>
+          {availability && <Link href="/availability" className="hover:text-grass-700">Availability</Link>}
         </nav>
         <button
           onClick={handleLogout}

@@ -1,6 +1,6 @@
 import { getSession } from '@/lib/auth/session';
 import { getRider } from '@/lib/db/riders';
-import { isWorking } from '@/lib/availability';
+import { mayUseApp } from '@/lib/auth/access';
 import type { Rider } from '@/types';
 
 /**
@@ -12,6 +12,6 @@ export async function getCurrentRider(): Promise<Rider | null> {
   const session = await getSession();
   if (!session) return null;
   const rider = await getRider(session.employeeId);
-  // A substitute is signed out once their cover is over.
-  return rider && isWorking(rider) ? rider : null;
+  // A substitute is signed out once their cover is over and they hold nothing more.
+  return rider && (await mayUseApp(rider)) ? rider : null;
 }
