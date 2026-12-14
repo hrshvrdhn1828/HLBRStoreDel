@@ -3,7 +3,7 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { ddb, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { mockStore } from '@/lib/db/mock-store';
-import { istDate, istTime, LUNCH_FIELDS, notOnStartedLunch, type Availability } from '@/lib/availability';
+import { COVER_FIELDS, istDate, istTime, LUNCH_FIELDS, notOnStartedLunch, type Availability } from '@/lib/availability';
 
 // Lunch breaks live on the executive's own row. Reads name only what is needed (never the password hash), and writes
 // touch only the lunch fields, on rows that already exist.
@@ -29,8 +29,8 @@ export async function getExecutiveRow(employeeId: string): Promise<ExecutiveRow 
   const res = await ddb.send(
     new GetCommand({
       ...key(employeeId),
-      ProjectionExpression: ['employeeId', 'storeId', '#n', ...LUNCH_FIELDS].join(', '),
-      ExpressionAttributeNames: { '#n': 'name' },
+      ProjectionExpression: ['employeeId', 'storeId', '#n', ...LUNCH_FIELDS, ...COVER_FIELDS.map((f) => `#${f}`)].join(', '),
+      ExpressionAttributeNames: { '#n': 'name', ...Object.fromEntries(COVER_FIELDS.map((f) => [`#${f}`, f])) },
       ConsistentRead: true,
     })
   );

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-export default function Header({ name }: { name: string }) {
+export default function Header({ name, role }: { name: string; role: string }) {
   const router = useRouter();
 
   async function handleLogout() {
@@ -28,7 +28,7 @@ export default function Header({ name }: { name: string }) {
         </button>
       </div>
       <p className="mx-auto max-w-4xl truncate px-4 pb-2 text-sm text-stone-500">
-        <b className="text-stone-700">{name}</b> · Delivery Exec.
+        <b className="text-stone-700">{name}</b> · {role}
       </p>
     </header>
   );
