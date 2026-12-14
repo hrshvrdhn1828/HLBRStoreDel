@@ -154,6 +154,10 @@ export interface Rider {
   /** The rider's own phone: rung when they or the customer call through the virtual number. Never shown to customers. */
   mobileNumber?: string;
   createdAt: string;
+  /** A Delivery Substitute, who can use the app only between these India dates (see lib/availability.ts). */
+  substitute?: boolean;
+  coverFrom?: string;
+  coverTo?: string;
 }
 
 export interface SessionPayload {
