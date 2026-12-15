@@ -16,13 +16,14 @@ import { getExecutiveRow } from '@/lib/db/availability';
 import { isWorking, istTime, lunchNote, plannedToday, startedLunch } from '@/lib/availability';
 import { photosEnabled } from '@/lib/s3';
 import { doorOn } from '@/lib/doorOn';
+import { deliveredToday } from '@/lib/orderDays';
 import type { OrderStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
 const TABS = [
   { key: 'active', label: 'Running orders', statuses: ['dispatched', ...ASSIGNED_STATUSES], empty: 'No running or assigned orders.' },
-  { key: 'delivered', label: 'Delivered', statuses: ['delivered'], empty: 'No delivered orders yet.' },
+  { key: 'delivered', label: 'Delivered today', statuses: ['delivered'], empty: 'Nothing delivered yet today.' },
 ];
 
 export default async function DashboardPage({
@@ -37,7 +38,7 @@ export default async function DashboardPage({
   const { tab: tabParam } = await searchParams;
   const tab = TABS.find((t) => t.key === tabParam) ?? TABS[0];
   const orders = (await listOrdersByStatus(rider.storeId, tab.statuses as OrderStatus[]))
-    .filter((o) => isVisibleToExecutive(o, rider.employeeId))
+    .filter((o) => isVisibleToExecutive(o, rider.employeeId) && (tab.key !== 'delivered' || deliveredToday(o)))
     // Running orders first, then the assigned ones; each keeps the list's newest-first order.
     .sort((a, b) => Number(b.status === 'dispatched') - Number(a.status === 'dispatched'));
 
@@ -123,6 +124,12 @@ export default async function DashboardPage({
       </div>
 
       {returns.map((view) => <ReturnCard key={view.order.orderId} view={view} photos={photosEnabled()} />)}
+
+      {tab.key === 'delivered' && (
+        <Link href="/previous" className="self-start text-sm font-semibold text-blue-700 underline">
+          Previous deliveries, by date
+        </Link>
+      )}
 
       {orders.length === 0 ? (
         <p className="py-16 text-center text-stone-400">{tab.empty}</p>

@@ -4,7 +4,7 @@ Rider-facing delivery panel for HLBR Store. Deploys separately from the storefro
 
 ## What this is
 
-A deliberately tiny Next.js app. Riders see their **running orders** (out for delivery, status `dispatched`, plus ones assigned to them that aren't dispatched yet) and can mark a dispatched one **delivered** only by entering the passcode the customer gives them at the door. It also has a read-only "Delivered" tab. It never touches products or the customer `hlbr_store_users` table, and it can't set any status other than `delivered`.
+A deliberately tiny Next.js app. Riders see their **running orders** (out for delivery, status `dispatched`, plus ones assigned to them that aren't dispatched yet) and can mark a dispatched one **delivered** only by entering the passcode the customer gives them at the door. It also has a read-only "Delivered today" tab, and earlier deliveries are on **Previous deliveries** (`/previous`), chosen by date, up to 31 days at a time. No screen reads the store's whole order history: the working lists look back 14 days (`src/lib/orderDays.ts`), so an order left unfinished longer than that drops off them. It never touches products or the customer `hlbr_store_users` table, and it can't set any status other than `delivered`.
 
 Setup, stack, and Amplify steps follow `../NEW-SATELLITE-APP-PLAYBOOK.md`; this app is the same shape as `HLBRStoreCoord`.
 
