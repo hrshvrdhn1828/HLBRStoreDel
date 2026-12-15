@@ -3,15 +3,14 @@ import { ddb, TABLES } from '@/lib/dynamodb';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { mockStore } from '@/lib/db/mock-store';
 import { computeDays } from '@/lib/incentive-rules/compute.mjs';
-import { incentiveAfter } from '@/lib/incentive';
 import type { IncentiveDay } from '@/types';
 
 /** This executive's days in a month (YYYY-MM), as written by HLBRStoreAdmin's rider-incentives Lambda. */
-export async function listIncentiveDays(employeeId: string, month: string): Promise<IncentiveDay[]> {
+export async function listIncentiveDays(employeeId: string, month: string, after: number): Promise<IncentiveDay[]> {
   if (DEV_MODE) {
     // Dev mode has no table or Lambda: the same rules run over the mock orders.
     const storeId = mockStore.getRider(employeeId)?.storeId ?? '';
-    return computeDays(storeId, mockStore.listOrdersSince(storeId, ''), incentiveAfter())
+    return computeDays(storeId, mockStore.listOrdersSince(storeId, ''), after)
       .filter((r) => r.employeeId === employeeId && r.date.startsWith(month))
       .sort((a, b) => a.date.localeCompare(b.date));
   }
