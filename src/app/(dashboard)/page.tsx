@@ -7,7 +7,7 @@ import { listDeliveredSince, listOrdersByStatus, listReturns } from '@/lib/db/or
 import ReturnCard, { type ReturnView } from '@/components/ReturnCard';
 import { meetingFloor, receiverOf } from '@/lib/returns';
 import IncentiveProgress from '@/components/IncentiveProgress';
-import { incentiveAfter, todayRun, todaysOrdersSince } from '@/lib/incentive';
+import { incentiveAfterFor, todayRun, todaysOrdersSince } from '@/lib/incentive';
 import OrderCard from '@/components/OrderCard';
 import LunchButton from '@/components/LunchButton';
 import { getAllotment } from '@/lib/db/floors';
@@ -56,7 +56,7 @@ export default async function DashboardPage({
   const planned = plannedToday(mine?.row);
   // Hidden if it can't be worked out: it must never get in the way of the orders.
   const run = await listDeliveredSince(rider.storeId, todaysOrdersSince())
-    .then((delivered) => todayRun(rider.storeId, rider.employeeId, delivered))
+    .then((delivered) => todayRun(rider.storeId, rider.employeeId, delivered, incentiveAfterFor(rider)))
     .catch(hide(null));
   const holding = (await listOrdersByStatus(rider.storeId, ['dispatched', ...ASSIGNED_STATUSES])).some((o) => o.assignedTo === rider.employeeId);
 
@@ -89,7 +89,7 @@ export default async function DashboardPage({
         <b>Your floors today:</b> {floors.length ? floors.join(', ') : 'not allotted yet'}
       </p>
 
-      {run && <IncentiveProgress run={run} after={incentiveAfter()} />}
+      {run && <IncentiveProgress run={run} after={incentiveAfterFor(rider)} />}
 
       {mine?.row?.offDuty && (
         <Link href="/availability" className="rounded-lg border-2 border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
