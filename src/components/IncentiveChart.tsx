@@ -45,7 +45,7 @@ export default function IncentiveChart({ mine, after }: { mine: number; after: n
         </tbody>
       </table>
       <p className="text-xs text-stone-500">
-        The incentive starts after {after} deliveries in a day. A time exactly on a limit earns the higher amount.
+        {after === 0 ? 'The incentive starts from your first delivery of the day.' : `The incentive starts after ${after} deliveries in a day.`} A time exactly on a limit earns the higher amount.
       </p>
     </section>
   );

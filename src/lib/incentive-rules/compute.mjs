@@ -87,9 +87,10 @@ const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / va
 
 /**
  * One row per delivery boy per India date (the date the leg ended), and one per date for the store as a whole
- * (employeeId "STORE#<storeId>": the average time customers waited, dispatch to arrival).
+ * (employeeId "STORE#<storeId>": the average time customers waited, dispatch to arrival). The IDs in `immediate` have
+ * no minimum number of deliveries.
  */
-export function computeDays(storeId, orders, after = DEFAULT_AFTER) {
+export function computeDays(storeId, orders, after = DEFAULT_AFTER, immediate = new Set()) {
   const timed = orders.map(visitOf).filter(Boolean);
 
   const byRider = new Map();
@@ -117,7 +118,8 @@ export function computeDays(storeId, orders, after = DEFAULT_AFTER) {
         removed: list.length - counted.length,
         averageSeconds: average === null ? null : round1(average),
         // The slab is chosen from the exact average, not the rounded one shown.
-        amount: amountFor(list.length, average, afterOn(date, after)),
+        // Delivery Substitutes (`immediate`) earn from their first delivery.
+        amount: amountFor(list.length, average, immediate.has(employeeId) ? 0 : afterOn(date, after)),
         legs: list.map((l) => ({
           orderId: l.orderId,
           orderNumber: l.orderNumber,

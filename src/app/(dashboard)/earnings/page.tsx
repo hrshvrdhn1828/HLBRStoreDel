@@ -6,7 +6,7 @@ import { listOrdersByStatus } from '@/lib/db/orders';
 import { formatDuration } from '@/lib/duration';
 import IncentiveChart from '@/components/IncentiveChart';
 import IncentiveProgress, { todaySlab } from '@/components/IncentiveProgress';
-import { incentiveAfter, todayRun } from '@/lib/incentive';
+import { incentiveAfterFor, todayRun } from '@/lib/incentive';
 import { istDate, RULE_FROM } from '@/lib/incentive-rules/compute.mjs';
 
 export const dynamic = 'force-dynamic';
@@ -25,16 +25,16 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
   const asked = (await searchParams).month;
   const month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) && asked <= today.slice(0, 7) ? asked : today.slice(0, 7);
 
+  const after = incentiveAfterFor(rider);
   const [days, delivered] = await Promise.all([
-    listIncentiveDays(rider.employeeId, month).catch((err) => {
+    listIncentiveDays(rider.employeeId, month, after).catch((err) => {
       console.error('Reading incentives failed', err);
       return null;
     }),
     listOrdersByStatus(rider.storeId, ['delivered']),
   ]);
   const complaints = delivered.filter((o) => o.arrivedBy === rider.employeeId && o.photoComplaint && o.arrivedAt && istDate(o.arrivedAt).slice(0, 7) === month);
-  const after = incentiveAfter();
-  const run = todayRun(rider.storeId, rider.employeeId, delivered);
+  const run = todayRun(rider.storeId, rider.employeeId, delivered, after);
   const current = month === today.slice(0, 7);
   const total = days?.reduce((sum, d) => sum + (d.amount ?? 0), 0) ?? 0;
   const byDate = new Map(days?.map((d) => [d.date, d]));
@@ -69,7 +69,7 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
 
       {days !== null && (
         <>
-          <p className="text-xs text-stone-500">From {dayLabel(RULE_FROM)}, an amount is earned on days with more than {after} deliveries; earlier days needed 20. The figures below update about every 15 minutes.</p>
+          <p className="text-xs text-stone-500">{after === 0 ? 'An amount is earned on every day with a delivery.' : `From ${dayLabel(RULE_FROM)}, an amount is earned on days with more than ${after} deliveries; earlier days needed 20.`} The figures below update about every 15 minutes.</p>
           <table className="w-full rounded-xl border border-stone-100 bg-white text-sm">
             <thead>
               <tr className="text-left text-xs text-stone-500">
