@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCurrentRider } from '@/lib/auth/rider';
 import { istToday, listIncentiveDays } from '@/lib/db/incentives';
-import { listOrdersByStatus } from '@/lib/db/orders';
+import { listDeliveredSince, listOrdersByStatus } from '@/lib/db/orders';
+import { dayEnd, dayStart } from '@/lib/orderDays';
 import { formatDuration } from '@/lib/duration';
 import IncentiveChart from '@/components/IncentiveChart';
 import IncentiveProgress, { todaySlab } from '@/components/IncentiveProgress';
-import { incentiveAfterFor, todayRun } from '@/lib/incentive';
+import { incentiveAfterFor, todayRun, todaysOrdersSince } from '@/lib/incentive';
 import { istDate, RULE_FROM } from '@/lib/incentive-rules/compute.mjs';
 
 export const dynamic = 'force-dynamic';
@@ -26,15 +27,19 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
   const month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) && asked <= today.slice(0, 7) ? asked : today.slice(0, 7);
 
   const after = incentiveAfterFor(rider);
-  const [days, delivered] = await Promise.all([
+  // Only the month on screen, with two days before it: an order can be delivered after the day it was placed.
+  const monthSince = new Date(Date.parse(dayStart(`${month}-01`)) - 2 * 24 * 60 * 60 * 1000).toISOString();
+  const monthLast = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  const [days, delivered, todays] = await Promise.all([
     listIncentiveDays(rider.employeeId, month, after).catch((err) => {
       console.error('Reading incentives failed', err);
       return null;
     }),
-    listOrdersByStatus(rider.storeId, ['delivered']),
+    listOrdersByStatus(rider.storeId, ['delivered'], monthSince, dayEnd(`${month}-${monthLast}`)),
+    listDeliveredSince(rider.storeId, todaysOrdersSince()),
   ]);
   const complaints = delivered.filter((o) => o.arrivedBy === rider.employeeId && o.photoComplaint && o.arrivedAt && istDate(o.arrivedAt).slice(0, 7) === month);
-  const run = todayRun(rider.storeId, rider.employeeId, delivered, after);
+  const run = todayRun(rider.storeId, rider.employeeId, todays, after);
   const current = month === today.slice(0, 7);
   const total = days?.reduce((sum, d) => sum + (d.amount ?? 0), 0) ?? 0;
   const byDate = new Map(days?.map((d) => [d.date, d]));

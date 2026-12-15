@@ -12,6 +12,7 @@ import { DEV_MODE } from '@/lib/dev-mode';
 import { MAX_PASSCODE_ATTEMPTS } from '@/lib/constants';
 import { mockStore } from '@/lib/db/mock-store';
 import { pendingReturn } from '@/lib/returns';
+import { daysBack, LOOKBACK_DAYS } from '@/lib/orderDays';
 import type { Order, OrderStatus, PaymentChannel, RiderOrder, ParcelReturn } from '@/types';
 
 /** Drops the secret fields so they can never reach a rider's browser. */
@@ -47,24 +48,26 @@ export async function listDeliveredSince(storeId: string, since: string): Promis
 }
 
 /**
- * One store's orders in the given statuses, newest first. Queries the storeId-createdAt-index GSI
- * and filters by status; paginates because a Query reads at most 1 MB *before* the filter is
+ * One store's orders in the given statuses, newest first, placed between `since` (by default two weeks ago, so the whole
+ * history is never read) and `until`. Queries the storeId-createdAt-index GSI and filters by status; paginates because a Query reads at most 1 MB *before* the filter is
  * applied — one page could otherwise hide matching orders.
  */
 export async function listOrdersByStatus(
   storeId: string,
-  statuses: OrderStatus[]
+  statuses: OrderStatus[],
+  since = daysBack(LOOKBACK_DAYS),
+  until = '9999'
 ): Promise<RiderOrder[]> {
-  if (DEV_MODE) return mockStore.listOrdersByStatus(storeId, statuses).map(toRiderOrder);
+  if (DEV_MODE) return mockStore.listOrdersByStatus(storeId, statuses).filter((o) => o.createdAt >= since && o.createdAt <= until).map(toRiderOrder);
 
   const values = Object.fromEntries(statuses.map((s, i) => [`:s${i}`, s]));
   const params: QueryCommandInput = {
     TableName: TABLES.ORDERS,
     IndexName: ORDERS_STORE_INDEX,
-    KeyConditionExpression: 'storeId = :storeId',
+    KeyConditionExpression: 'storeId = :storeId AND createdAt BETWEEN :since AND :until',
     FilterExpression: `#status IN (${Object.keys(values).join(', ')})`,
     ExpressionAttributeNames: { '#status': 'status' },
-    ExpressionAttributeValues: { ':storeId': storeId, ...values },
+    ExpressionAttributeValues: { ':storeId': storeId, ':since': since, ':until': until, ...values },
     ScanIndexForward: false,
   };
 
