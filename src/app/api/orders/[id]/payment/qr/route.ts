@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createCashfreeOrder, getCashfreeMode, getCashfreeOrder, isOrderAlreadyExists, PaymentGatewayError, PaymentsNotConfiguredError } from '@/lib/cashfree';
 import { riderDelivery, syncOrderPayment } from '@/lib/payments';
+import { markDoorQr } from '@/lib/db/orders';
 import { DEV_MODE } from '@/lib/dev-mode';
 import { doorBlock } from '@/lib/door';
 
@@ -32,6 +33,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (DEV_MODE) return NextResponse.json({ dev: true }); // no gateway: the screen shows a "mark paid" button
 
     const mode = getCashfreeMode(); // fails first if payments aren't configured
+    // Before the QR exists, so the customer's Pay Now is already closed when anyone can scan it.
+    await markDoorQr(order.orderId);
 
     const base = baseUrl(request);
     let sessionId: string | undefined;
