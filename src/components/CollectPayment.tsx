@@ -136,8 +136,8 @@ export default function CollectPayment({ orderId, amount }: { orderId: string; a
                 />
               )}
               <p className="text-center text-xs text-stone-500">
-                Waiting for the payment… this closes by itself once it is received. The customer can also tap Pay Now on
-                their order page.
+                Waiting for the payment… this closes by itself once it is received. The customer’s own Pay Now is now off:
+                they pay this QR.
               </p>
             </>
           ) : busy ? (
