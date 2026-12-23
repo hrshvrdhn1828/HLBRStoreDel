@@ -90,7 +90,7 @@ export async function getOrder(orderId: string): Promise<Order | null> {
   return (res.Item as Order) ?? null;
 }
 
-/** Notes that the executive has started collecting (Collect Payment, or the QR): from then the customer's own Pay Now is closed (the storefront reads this). */
+/** Backstop for when there was no arrival photo (which notes it first): the executive has started collecting (Collect Payment, or the QR): from then the customer's own Pay Now is closed (the storefront reads this). */
 export async function markDoorQr(orderId: string): Promise<void> {
   if (DEV_MODE) return;
   await ddb.send(
@@ -172,7 +172,8 @@ export async function markArrived(order: Order, riderId: string, photoKey: strin
       new UpdateCommand({
         TableName: TABLES.ORDERS,
         Key: { orderId: order.orderId },
-        UpdateExpression: `SET arrivedAt = :at, arrivedBy = :by, arrivalPhotoKey = :key${seconds === undefined ? '' : ', deliverySeconds = :s'} REMOVE passRequest`,
+        // doorQrAt closes the customer's own Pay Now (the storefront reads it): the executive is at the door from now.
+        UpdateExpression: `SET arrivedAt = :at, arrivedBy = :by, arrivalPhotoKey = :key, doorQrAt = if_not_exists(doorQrAt, :at)${seconds === undefined ? '' : ', deliverySeconds = :s'} REMOVE passRequest`,
         ConditionExpression:
           '#status = :dispatched AND attribute_not_exists(arrivedAt) AND (attribute_not_exists(assignedTo) OR assignedTo = :by)',
         ExpressionAttributeNames: { '#status': 'status' },
