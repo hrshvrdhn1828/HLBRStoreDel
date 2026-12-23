@@ -90,7 +90,7 @@ export async function getOrder(orderId: string): Promise<Order | null> {
   return (res.Item as Order) ?? null;
 }
 
-/** Notes that the payment QR has been shown: from then the customer's own Pay Now is closed (the storefront reads this). */
+/** Notes that the executive has started collecting (Collect Payment, or the QR): from then the customer's own Pay Now is closed (the storefront reads this). */
 export async function markDoorQr(orderId: string): Promise<void> {
   if (DEV_MODE) return;
   await ddb.send(

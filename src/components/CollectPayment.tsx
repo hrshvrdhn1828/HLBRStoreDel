@@ -46,6 +46,14 @@ export default function CollectPayment({ orderId, amount }: { orderId: string; a
     }
   }
 
+  // The customer's Pay Now is closed first; only then are UPI and Cash offered.
+  const startCollecting = () =>
+    void run(async () => {
+      const data = await call('payment/start', { method: 'POST' });
+      if (data.paid) router.refresh();
+      else setStep('choose');
+    });
+
   function showQr() {
     setStep('upi');
     setQr(null);
@@ -84,8 +92,8 @@ export default function CollectPayment({ orderId, amount }: { orderId: string; a
   return (
     <div className="flex flex-col gap-2 border-t border-stone-300 pt-3">
       {step === 'start' && (
-        <button type="button" onClick={() => setStep('choose')} className={primary}>
-          Collect Payment ₹{amount}
+        <button type="button" onClick={startCollecting} disabled={busy} className={primary}>
+          {busy ? 'Starting…' : `Collect Payment ₹${amount}`}
         </button>
       )}
 
