@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (DEV_MODE) return NextResponse.json({ dev: true }); // no gateway: the screen shows a "mark paid" button
 
     const mode = getCashfreeMode(); // fails first if payments aren't configured
-    // Before the QR exists, so the customer's Pay Now is already closed when anyone can scan it.
+    // Normally already set by Collect Payment; kept here so no QR ever exists with the customer's Pay Now open.
     await markDoorQr(order.orderId);
 
     const base = baseUrl(request);
