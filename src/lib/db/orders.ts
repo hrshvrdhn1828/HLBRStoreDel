@@ -90,6 +90,20 @@ export async function getOrder(orderId: string): Promise<Order | null> {
   return (res.Item as Order) ?? null;
 }
 
+/** Notes that the payment QR has been shown: from then the customer's own Pay Now is closed (the storefront reads this). */
+export async function markDoorQr(orderId: string): Promise<void> {
+  if (DEV_MODE) return;
+  await ddb.send(
+    new UpdateCommand({
+      TableName: TABLES.ORDERS,
+      Key: { orderId },
+      UpdateExpression: 'SET doorQrAt = if_not_exists(doorQrAt, :now)',
+      ConditionExpression: 'attribute_exists(orderId)',
+      ExpressionAttributeValues: { ':now': new Date().toISOString() },
+    })
+  );
+}
+
 /**
  * Atomically spends one passcode attempt. Returns false once the order is out of attempts,
  * so concurrent guesses can't overshoot the limit.
